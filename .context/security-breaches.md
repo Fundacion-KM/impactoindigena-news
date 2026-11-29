@@ -36,7 +36,7 @@ Fuente: Política de Privacidad v3.4 (`client/src/pages/PrivacyPage.tsx`) y
 
 | Dónde | Qué | Si se vulnera |
 |---|---|---|
-| Base de producción (Azure PostgreSQL, Chile Central) | `users`, `pending_subscriptions`, `alert_subscriptions`, `magic_links`, `refresh_tokens`, `feedback`, `digest_exclusions`, `audit_log` | Correos de lectores: reportar a la Agencia si hay riesgo razonable |
+| Base de producción (AWS Lightsail PostgreSQL, São Paulo, privada, desde el 26-nov-2026; antes Azure PostgreSQL, Chile Central) | `users`, `pending_subscriptions`, `alert_subscriptions`, `magic_links`, `refresh_tokens`, `feedback`, `digest_exclusions`, `audit_log` | Correos de lectores: reportar a la Agencia si hay riesgo razonable |
 | La misma base | `community_members` de comunidades de tipo **pueblo** | **Dato sensible** (origen étnico, art. 2° g): reportar a la Agencia **y avisar a cada titular** |
 | Brevo (UE) | correo y nombre de suscriptores, métricas, contenido de cada correo (nombra la comunidad pueblo) | Igual que arriba; Brevo debe avisarnos (art. 15 bis) |
 | Contenido editorial (base y sitio) | nombres, cargos, citas y, cuando la fuente lo dice, el pueblo de personas mencionadas en noticias públicas | Una **alteración** maliciosa (atribuir a alguien lo que no dijo) es vulneración de integridad aunque el dato original fuera público |
@@ -53,7 +53,7 @@ incidente aunque nadie haya entrado todavía: se contiene rotando la clave.
 ## Por dónde llega un aviso
 
 - `SECURITY.md` (reportes de terceros, correo del responsable).
-- Avisos de los encargados: Microsoft Azure, Brevo, Cloudflare, GitHub. **Pendiente
+- Avisos de los encargados: AWS (servidor y base desde el 26-nov-2026), Microsoft Azure (embeddings e imágenes), Brevo, Cloudflare, GitHub. **Pendiente
   verificar** a qué correo llegan los avisos de seguridad de cada cuenta (C-item en la lista
   de pendientes): si no llegan a una persona, el deber del art. 15 bis no sirve de nada.
 - Lo que se ve en operación: errores en el log (`level >= 50`), reglas de firewall que nadie
@@ -64,9 +64,9 @@ incidente aunque nadie haya entrado todavía: se contiene rotando la clave.
 Los plazos de cada paso son **metas internas**, no plazos legales.
 
 **Roles.** Coordina el representante legal del responsable. Hoy él mismo es el único con
-acceso de escritura a Azure, a la base y a Brevo, así que también ejecuta la contención. Una
-sesión del agente técnico puede preparar en solo lectura la evidencia (`az webapp log
-download`, `git log`, lista de reglas del firewall) y los borradores, pero **no escribe en
+acceso de escritura a la infraestructura (AWS desde el 26-nov-2026; antes Azure), a la base y
+a Brevo, así que también ejecuta la contención. Una sesión del agente técnico puede preparar en
+solo lectura la evidencia (registro del servidor, `git log`, reglas de acceso) y los borradores, pero **no escribe en
 producción ni rota credenciales**.
 
 ### 1 · Detectar y abrir el caso (de inmediato)
@@ -89,9 +89,9 @@ Contención según lo comprometido (la ejecuta el director):
 
 | Si lo comprometido es | Se hace |
 |---|---|
-| Acceso a la base | Rotar la clave del servidor PostgreSQL y actualizar `DATABASE_URL` en el App Service; borrar reglas de firewall no reconocidas |
+| Acceso a la base | Rotar la clave de la base (Lightsail) y actualizar `DATABASE_URL` en el servidor (`~/apps/news.env` y Parameter Store); revisar reglas de acceso no reconocidas |
 | Sesiones o el secreto JWT | Rotar `JWT_SECRET` (invalida todas las sesiones) y vaciar `refresh_tokens` |
-| Brevo | Rotar la clave de API en Brevo y en el App Service |
+| Brevo | Rotar la clave de API en Brevo y en el servidor (`~/apps/news.env` y Parameter Store) |
 | R2, redes sociales | Rotar las claves de R2 y los tokens de cada red |
 | Un secreto en el repo público | Rotarlo **antes** de borrarlo del historial: en un repo público se da por copiado |
 | El código desplegado | Volver al despliegue anterior y leer «Site is running with deployment version» en el docker log |

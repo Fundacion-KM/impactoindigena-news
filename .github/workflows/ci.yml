@@ -5,21 +5,23 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  # Los dos deploys llaman a este mismo workflow y despliegan solo si pasa.
+  # El deploy del frontend (Cloudflare Pages) llama a este workflow y publica
+  # solo si pasa; el backend en AWS se despliega desde el servidor, sin GitHub.
   # Hasta el 6-nov-2026 corrian en paralelo con el CI y no lo esperaban: el
   # 4-nov un CI en rojo (5f729e0) desplego igual a produccion.
   workflow_call: {}
 
 # El GITHUB_TOKEN queda en solo-lectura: ninguno de estos jobs escribe en el
-# repositorio. Los deploys se autentican contra Azure con sus propios
-# secretos. Sin esto hereda los permisos del repositorio, que hoy son de
+# repositorio. El deploy del frontend se autentica contra Cloudflare con sus
+# propios secretos. Sin esto hereda los permisos del repositorio, que hoy son de
 # escritura y con capacidad de aprobar pull requests.
 permissions:
   contents: read
 
 # `ubuntu-24.04` fijo y no `ubuntu-latest`: GitHub mueve esa etiqueta a Ubuntu 26
 # desde el 19-oct-2026, y el prerender del cliente depende de librerias del
-# sistema (ver deploy-azure-frontend.yml). Subir de version se hace a proposito.
+# sistema (corre en este runner, ver deploy-cloudflare-frontend.yml). Subir de
+# version se hace a proposito.
 # Instalar con `npm ci` y no `npm install`: lo que se prueba es exactamente lo
 # que el deploy instala; `npm install` corregiria en silencio un lockfile
 # desalineado y el CI pasaria con dependencias distintas a las de produccion.

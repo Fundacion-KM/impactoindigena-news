@@ -2,7 +2,7 @@
 
 ## Why This Workflow Exists
 
-`server/.env` points at the **production** database on Azure, and `prisma migrate dev` applies every pending migration to that database before doing anything else — **also with `--create-only`** (verified in the Prisma 6.19.3 CLI on 5-oct-2026: `applyMigrations()` runs before the flag is read). Migrations in this repo are applied by hand, with SQL the director runs, so no Prisma command may write to the database from a developer machine. Historically the same workflow also avoided DLL locks on Windows; that is no longer the reason.
+`server/.env` pointed at the **production** database on Azure until 26-nov-2026, and `prisma migrate dev` applies every pending migration to that database before doing anything else — **also with `--create-only`** (verified in the Prisma 6.19.3 CLI on 5-oct-2026: `applyMigrations()` runs before the flag is read). Migrations in this repo are applied by hand, with SQL the director runs, so no Prisma command may write to the database from a developer machine. Since the move to AWS (26-nov-2026) production is a private Lightsail database that the Mac cannot reach, and the local `.env` still names the deleted Azure host; the rule stands, because pointing `.env` at production again would bring the risk back. Historically the same workflow also avoided DLL locks on Windows; that is no longer the reason.
 
 **Claude Code must follow this workflow for all database migrations. Do not run `prisma migrate dev` or `npm run db:migrate` directly.**
 
@@ -10,7 +10,7 @@
 
 ## Production Migrations
 
-**The deploy does NOT apply migrations.** Production runs on Azure (App Service + Static Web Apps) since May 2026; `.github/workflows/deploy-azure.yml` only runs `prisma generate` and `npm run build`. There is no `prisma migrate deploy` anywhere in the pipeline, and no `DATABASE_URL` secret in GitHub. This section used to describe Render, where migrations ran in the build; that is no longer true.
+**The deploy does NOT apply migrations.** Since 26-nov-2026 the backend runs on AWS Lightsail in São Paulo (`fkm-app-sp`). The server pulls `main` every 5 minutes, builds and restarts, and rolls back if `/api/health` does not answer; for the .news it runs no `prisma migrate deploy` (`scripts/aws/desplegar.sh` in the `Fundacion-KM/impactoindigena-org` repo, which says so in its header). The database is a private Lightsail managed PostgreSQL (`fkm-db-sp`), reachable only from that server: the director applies SQL there by SSH and `psql`. Before AWS the project ran on Azure (May-Nov 2026) and before that on Render; neither applied migrations in the deploy either.
 
 Consequences:
 

@@ -40,7 +40,7 @@ impactoindigena-news/
 
 **Backend:** Express + TypeScript, PostgreSQL + pgvector (Prisma ORM), LangChain + OpenAI (structured output with Zod), node-cron, Zod
 
-**Deployment:** Azure App Service (backend) + Azure Static Web Apps (frontend) + Azure PostgreSQL Flexible Server
+**Deployment:** Cloudflare Pages (frontend + Pages Functions that forward `/api/*` to the backend) + AWS Lightsail São Paulo (Express backend, pulls `main` every 5 min) + Lightsail managed PostgreSQL (private). Azure is left only for Azure OpenAI embeddings and AI Foundry images. See README «Deployment».
 
 ## Commands
 
@@ -144,7 +144,7 @@ Implementation reference docs. **Read the relevant file before modifying a subsy
 | `embeddings.md` | Trigger points, hybrid RRF search, backfill script |
 | `ui-conventions.md` | SEO checklist, CSS classes, bundle splitting, accessibility, spelling |
 | `accessibility.md` | Full WCAG 2.2 AA patterns, ARIA, forms, testing checklist |
-| `seo.md` | Sitemap, Azure Static Web App rewrites, robots.txt, route registration |
+| `seo.md` | Sitemap, Cloudflare Pages forwarding, robots.txt, route registration |
 | `images.md` | WebP optimization, size presets, CLI commands |
 | `logging.md` | Pino config, error serialization, structured data, log levels |
 | `database-migrations.md` | SQL-first migration workflow, allowed/banned commands |

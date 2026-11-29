@@ -14,11 +14,14 @@ On server startup, `initScheduler()`:
 
 ## Candado: un servidor local no programa jobs contra producción
 
-El `server/.env` local apunta a la base de producción en Azure. Sin este
+El `server/.env` local apuntaba a la base de producción en Azure. Sin este
 candado, un `npm run dev --prefix server` en el Mac programaba todos los jobs
 habilitados y corría en el acto los atrasados (rastreo, análisis, publicación,
-autopost en redes) contra producción, en paralelo al App Service. Lo impedía
-solo el firewall de Azure (medido el 23-oct-2026).
+autopost en redes) contra producción, en paralelo al servidor. Lo impedía
+solo el firewall de Azure (medido el 23-oct-2026). Desde la mudanza a AWS
+(26-nov-2026) la base de producción es privada y no se alcanza desde el Mac, y
+el `.env` local nombra todavía la base de Azure ya borrada; el candado se queda
+para el día en que alguien vuelva a apuntar el `.env` a una base remota.
 
 `jobs/schedulerGuard.ts` decide, y lo consultan los dos puntos que programan
 crons: `initScheduler()` al arrancar y `reloadJob()` cuando el panel activa o
@@ -26,7 +29,7 @@ edita un job. Se programan jobs si se cumple cualquiera de estas condiciones:
 
 | Condición | Para qué |
 |---|---|
-| `NODE_ENV=production` | Producción. Está en la configuración del App Service (verificado con `az` el 25-oct-2026) |
+| `NODE_ENV=production` | Producción. Está en el servidor de AWS desde el 26-nov-2026 (doc de la mudanza, §10); antes, en el App Service (verificado con `az` el 25-oct-2026) |
 | `WEBSITE_SITE_NAME` presente | Producción, por la variable que inyecta la plataforma. No aparece en los registros, así que no está verificada: solo suma |
 | La base es local (`localhost`, `127.0.0.1`, `::1` o un host sin punto, como `db` de docker-compose) | Desarrollo con base propia |
 | `SCHEDULER_ALLOW_REMOTE_DB=true` | Pedirlo a propósito contra una base remota |

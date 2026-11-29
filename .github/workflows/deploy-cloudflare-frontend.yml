@@ -1,12 +1,14 @@
 name: Deploy Frontend to Cloudflare Pages
 
-# Reemplaza a deploy-azure-frontend.yml cuando el frontend pase de Azure Static
-# Web Apps a Cloudflare Pages (decisión del director, 21-nov-2026: ahorra los
-# US$8,88/mes del Static Web App en la suscripción FKM).
+# Publica el frontend en Cloudflare Pages (decisión del director, 21-nov-2026:
+# ahorra los US$8,88/mes del Static Web App en la suscripción FKM).
 #
-# Corte: 24-nov-2026. Desde aquí este es el único que publica el frontend en
-# push a main; deploy-azure-frontend.yml quedó solo a mano, como vuelta atrás,
-# hasta que se borre el Static Web App.
+# Corte: 24-nov-2026. Es el único que publica el frontend. El workflow de Azure
+# Static Web Apps se retiró el 29-nov-2026, con el Static Web App ya borrado.
+#
+# Sin CLOUDFLARE_API_TOKEN y CLOUDFLARE_ACCOUNT_ID en los secretos, el paso de
+# deploy se salta y el build queda como artefacto `voces-dist` para publicarlo a
+# mano con wrangler (el flujo sale verde igual: ver vigilancia-despliegue.yml).
 on:
   push:
     branches: [main]
@@ -14,8 +16,9 @@ on:
       - 'client/**'
       - 'shared/**'
       - '.github/workflows/deploy-cloudflare-frontend.yml'
-  # Las paginas legales estan prerenderizadas: el 1-dic-2026 (Ley 21.719) hay
-  # que republicar aunque no cambie `client/**`.
+  # Las paginas legales estan prerenderizadas: cuando cambie su vigencia (la
+  # Ley 21.719 rige el 15-oct-2027, Ley 21.855) hay que republicar aunque no
+  # cambie `client/**`.
   workflow_dispatch: {}
 
 permissions:

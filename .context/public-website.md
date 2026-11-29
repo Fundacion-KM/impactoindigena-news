@@ -44,7 +44,7 @@ Feed items include: title, link to story page, AI-generated summary, publish dat
 - Global RSS autodiscovery `<link>` tag is added via Helmet in `PublicLayout.tsx`
 - Per-issue autodiscovery `<link>` tag is added via Helmet in `IssuePage.tsx`
 - Visible RSS icon/link appears on each issue page header and in the footer Subscribe section
-- All RSS hrefs use `API_BASE` (from `client/src/lib/api.ts`) so they resolve correctly in both dev (Vite proxy to `localhost:3001`) and production (Azure Static Web Apps with the Azure App Service backend linked, served on the same origin under `/api`)
+- All RSS hrefs use `API_BASE` (from `client/src/lib/api.ts`) so they resolve correctly in both dev (Vite proxy to `localhost:3001`) and production (Cloudflare Pages, whose function in `client/functions/_middleware.ts` forwards `/api/*` to the backend on AWS, so it is served on the same origin under `/api`)
 
 **Key files:**
 - `server/src/routes/public/feed.ts` — RSS feed route handler (uses `feed` npm package)

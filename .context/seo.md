@@ -25,7 +25,7 @@ Sitemap: https://impactoindigena.news/sitemap-news.xml
 
 ## sitemap.xml
 
-Served dynamically by the backend at `GET /api/sitemap.xml`. In production an Azure Static Web Apps rewrite maps `/sitemap.xml` to that endpoint, so crawlers see it at the canonical URL.
+Served dynamically by the backend at `GET /api/sitemap.xml`. In production the Cloudflare Pages function forwards `/sitemap.xml` to that endpoint, so crawlers see it at the canonical URL.
 
 ### How It Works
 
@@ -36,21 +36,22 @@ Served dynamically by the backend at `GET /api/sitemap.xml`. In production an Az
 5. `Cache-Control: public, max-age=3600` header allows CDN/proxy caching
 6. New stories appear in the sitemap automatically within the cache TTL
 
-### Serving it at the canonical URL (Azure Static Web Apps)
+### Serving it at the canonical URL (Cloudflare Pages)
 
-`client/public/staticwebapp.config.json` rewrites `/sitemap.xml` →
-`/api/sitemap.xml` and `/sitemap-news.xml` → `/api/sitemap-news.xml`, so crawlers
-see both at the root.
+`client/functions/_middleware.ts` (`rutaDestino`) forwards `/sitemap.xml` →
+`ORIGIN/api/sitemap.xml` and `/sitemap-news.xml` → `ORIGIN/api/sitemap-news.xml`,
+so crawlers see both at the root. `client/public/_routes.json` must list both
+paths, or Pages serves them as static files and the function never runs.
 
-**Rule order still matters:** the sitemap rewrites must come **before** the SPA
-catch-all, or the catch-all wins and serves the app shell.
+**No static `sitemap.xml` may exist in `client/public/`.** Today the function
+answers those paths without calling `next()`, so a static file would not be
+served, but it would be a second, stale copy that the next change of
+`_routes.json` could expose.
 
-**No static `sitemap.xml` may exist in `client/public/`** — static files are
-served before rewrites apply, so one would shadow the generated sitemap
-permanently.
-
-> The Render rewrite this file used to document is gone: the project runs on
-> Azure App Service + Static Web Apps since the migration of 2026-05.
+> History: Render (until 2026-05), Azure Static Web Apps with rewrites in
+> `staticwebapp.config.json` (May to 24-nov-2026), Cloudflare Pages since. The
+> rewrites in `staticwebapp.config.json` no longer serve production; the file
+> stays because tests and the CSP still read it.
 
 ### Configuration
 
@@ -116,7 +117,7 @@ What stops it now:
 - **The build log line** `[prerender] N consultas a la API (200×…, 429×…, red×…); M pasaron por el limitador` says how much quota the build spent. A request that fails without an HTTP answer counts as `red` (the proxy's `onError`).
 - **A push that touches `server/**` and `client/**` deploys both at once**, and the backend restarts while the prerender may be running. Pages caught in that window now stop the build instead of shipping in their error state: rerun the frontend workflow (`workflow_dispatch`) once the backend is up.
 
-**The secret that takes the build out of the limit.** Even without page views, a build needs more than 100 requests, so the lock alone would leave deploys depending on luck with the quota. With `PRERENDER_BYPASS_TOKEN` set **to the same value** as a GitHub Actions secret and as an App Service app setting, the build sends it in `x-prerender-token` (only from Node: it is not `VITE_*`, so it never reaches the bundle, and the lock fails if it appears in any baked page) and the server skips `apiLimiter` for those requests (`server/src/lib/prerenderBypass.ts`: constant-time comparison, at least 32 characters, empty = nobody skips). It skips **only** `apiLimiter` and **only for GET/HEAD**, so a leaked secret would not lift the limit on public writes such as joining and leaving a community (one Brevo email per round trip); search, login, subscription and feedback limits still count. Generate it with `openssl rand -hex 32`: a value with spaces or line breaks (`openssl rand -base64 64` prints two lines) stops the build before use, because `fetch` would copy the whole value into its error message, and so does one shorter than the server's 32 characters, which the server would always ignore (a test pins that both minimums match). A skipped request carries no `RateLimit-*` headers, so the build log shows whether it worked: `0 pasaron por el limitador`. If the secret is set but the API still applied the limit, the build warns that it is missing from the App Service or does not match.
+**The secret that takes the build out of the limit.** Even without page views, a build needs more than 100 requests, so the lock alone would leave deploys depending on luck with the quota. With `PRERENDER_BYPASS_TOKEN` set **to the same value** as a GitHub Actions secret and as a server variable (App Service until 26-nov-2026, then copied to AWS), the build sends it in `x-prerender-token` (only from Node: it is not `VITE_*`, so it never reaches the bundle, and the lock fails if it appears in any baked page) and the server skips `apiLimiter` for those requests (`server/src/lib/prerenderBypass.ts`: constant-time comparison, at least 32 characters, empty = nobody skips). It skips **only** `apiLimiter` and **only for GET/HEAD**, so a leaked secret would not lift the limit on public writes such as joining and leaving a community (one Brevo email per round trip); search, login, subscription and feedback limits still count. Generate it with `openssl rand -hex 32`: a value with spaces or line breaks (`openssl rand -base64 64` prints two lines) stops the build before use, because `fetch` would copy the whole value into its error message, and so does one shorter than the server's 32 characters, which the server would always ignore (a test pins that both minimums match). A skipped request carries no `RateLimit-*` headers, so the build log shows whether it worked: `0 pasaron por el limitador`. If the secret is set but the API still applied the limit, the build warns that it is missing from the server or does not match.
 
 **To measure it again:** point `PRERENDER_API_URL` at a local proxy that forwards to `https://impactoindigena.news` and logs each request with its status and `RateLimit-Remaining`. The measurement is spent against your own IP's quota: wait 15 minutes between builds, or the second one starts with no quota and tells you nothing.
 
@@ -141,7 +142,7 @@ What stops it now:
 
 ## Unknown URLs: noindex, not a 404 status (2-nov-2026)
 
-Azure Static Web Apps answers **every** unknown path through `navigationFallback` with `/index.html` and status **200**, and that file is the prerendered homepage. Measured 2-nov: `/pagina-que-no-existe-xyz`, `/issues/tema-inventado-xyz` and `/comunidad/inventada-xyz` returned the homepage byte for byte (138,637 bytes), with `canonical` to `/` and `index, follow`: a soft 404 on every invented URL. A true 404 status is not available while `navigationFallback` is on, and turning it off would break every client route that is not prerendered (`/admin/*`, `/archivo/:id`, `/comunidad/:slug/n/:brandSlug`…).
+Azure Static Web Apps answered **every** unknown path through `navigationFallback` with `/index.html` and status **200**, and that file is the prerendered homepage. Cloudflare Pages does the same (no `404.html` in the build means SPA mode): re-measured 29-nov-2026, `/pagina-que-no-existe-xyz`, `/issues/tema-inventado-xyz` and `/admin/feeds` returned 200 with the homepage (137,681 bytes) and `canonical` to `/`. Measured 2-nov: `/pagina-que-no-existe-xyz`, `/issues/tema-inventado-xyz` and `/comunidad/inventada-xyz` returned the homepage byte for byte (138,637 bytes), with `canonical` to `/` and `index, follow`: a soft 404 on every invented URL. A true 404 status is not available while `navigationFallback` is on, and turning it off would break every client route that is not prerendered (`/admin/*`, `/archivo/:id`, `/comunidad/:slug/n/:brandSlug`…).
 
 Google documents two ways out for single-page apps (JavaScript SEO basics): a JS redirect to a URL the server answers with 404, or adding `noindex` with JavaScript on the error page. This site does the second:
 
@@ -175,7 +176,7 @@ The bot-only route (`/og/stories/:slug`) also stripped only title and og/twitter
 
 ## Google News sitemap (`sitemap-news.xml`)
 
-A second, separate sitemap for Google News / Discover freshness. Served at `GET /api/sitemap-news.xml` (`newsSitemapRouter` in `server/src/routes/public/sitemap.ts`); the Azure SWA rewrite in `client/public/staticwebapp.config.json` maps `/sitemap-news.xml` → `/api/sitemap-news.xml`, and `client/public/robots.txt` lists it as a second `Sitemap:` line.
+A second, separate sitemap for Google News / Discover freshness. Served at `GET /api/sitemap-news.xml` (`newsSitemapRouter` in `server/src/routes/public/sitemap.ts`); the Cloudflare Pages function (`client/functions/_middleware.ts`) forwards `/sitemap-news.xml` → `/api/sitemap-news.xml`, and `client/public/robots.txt` lists it as a second `Sitemap:` line.
 
 - Lists only stories published in the **last 48h** (`status='published'`, non-null `slug` + `title`), capped at 1000 URLs (Google News limit), ordered newest-first.
 - Uses the `news:` namespace (publication name "Impacto Indígena", language `es`, ISO-8601 `publication_date`, escaped `title`).

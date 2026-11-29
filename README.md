@@ -51,9 +51,9 @@ El país no lo decide el modelo. Un detector determinista lo resuelve en código
 ## Tech Stack
 
 - **Frontend:** Vite + React 18 + TypeScript + Tailwind CSS + react-helmet-async
-- **Backend:** Express + TypeScript + LangChain + Azure OpenAI (configurable: OpenAI / OpenRouter)
-- **Database:** Azure PostgreSQL + pgvector (Prisma ORM)
-- **Deployment:** Azure App Service (backend) + Azure Static Web Apps (frontend)
+- **Backend:** Express + TypeScript + LangChain + Claude (configurable: Azure OpenAI / OpenAI / OpenRouter); embeddings en Azure OpenAI
+- **Database:** PostgreSQL + pgvector en AWS Lightsail (Prisma ORM)
+- **Deployment:** AWS Lightsail São Paulo (backend) + Cloudflare Pages (frontend)
 - **Storage:** Cloudflare R2 (imágenes, audio de podcast)
 - **Email:** Brevo
 - **CI/CD:** GitHub Actions
@@ -64,7 +64,7 @@ El país no lo decide el modelo. Un detector determinista lo resuelve en código
 
 - Node.js 20.19+ (el repo fija la 22 en `.nvmrc`)
 - PostgreSQL 15+ con extensión pgvector
-- Cuenta de Azure OpenAI, OpenAI, u OpenRouter (configurable vía `LLM_PROVIDER`)
+- Clave de Anthropic, Azure OpenAI, OpenAI u OpenRouter (configurable vía `LLM_PROVIDER`)
 
 ### Setup
 
@@ -142,20 +142,26 @@ https://impactoindigena.news/api/docs/openapi.json
 
 Cubre los endpoints de lectura del sitio (portada, historias, temas, feed). Requieren autenticación las rutas bajo `/api/admin`. La página [/developers](https://impactoindigena.news/developers) documenta el uso previsto.
 
-## Deployment (Azure)
+## Deployment
 
-El deploy es completamente automático vía GitHub Actions al hacer push a `main`.
+Desde el 26-nov-2026 el sitio corre en Cloudflare y AWS São Paulo. Antes corrió en Azure (mayo a noviembre de 2026) y en Render.
 
-### Infraestructura requerida
+### Infraestructura
 
-| Servicio | Tipo | Workflow |
-|----------|------|---------|
-| Backend API | Azure App Service | `deploy-azure.yml` |
-| Frontend | Azure Static Web Apps | `deploy-azure-frontend.yml` |
-| Base de datos | Azure PostgreSQL Flexible Server | Manual (con pgvector) |
-| LLM | Azure OpenAI Service | Configurado vía env vars |
+| Pieza | Dónde | Cómo se despliega |
+|-------|-------|-------------------|
+| Frontend | Cloudflare Pages | `deploy-cloudflare-frontend.yml` en cada push a `main` que toque `client/` o `shared/` |
+| Reenvío a la API | Pages Functions (`client/functions/_middleware.ts`) | Va con el frontend: reenvía `/api/*`, `/stories/*`, sitemaps y feeds al backend con `X-Origin-Secret` |
+| Backend API | AWS Lightsail, São Paulo (`fkm-app-sp`), Express con node-cron | El servidor revisa `main` cada 5 minutos, compila, reinicia y vuelve a la versión anterior si `/api/health` no responde |
+| Base de datos | Lightsail PostgreSQL administrado (`fkm-db-sp`), privado, con pgvector | Manual: SQL por SSH desde el servidor |
+| Imágenes y snapshot de portada | Cloudflare R2 | Los escribe el backend |
+| LLM | Anthropic (`LLM_PROVIDER=anthropic`); embeddings en Azure OpenAI e imágenes en Azure AI Foundry | Variables de entorno |
 
-Además, `ci.yml` corre lint, tipos y la batería de tests en cada pull request.
+El guion de despliegue del backend vive en el repositorio `Fundacion-KM/impactoindigena-org` (`scripts/aws/desplegar.sh`). Un commit que solo cambia archivos `.md` no recompila, y un despliegue fallido avisa por correo. Las variables del backend están en el servidor y en AWS Parameter Store, no en GitHub.
+
+**Sin las claves `CLOUDFLARE_API_TOKEN` y `CLOUDFLARE_ACCOUNT_ID` en los secretos del repo, el flujo del frontend sale verde pero no publica:** deja el build como artefacto `voces-dist` y hay que publicarlo a mano con `wrangler pages deploy`. `vigilancia-despliegue.yml` avisa por correo cuando eso pasa.
+
+Además, `ci.yml` corre tipos, tests y gitleaks en cada push y pull request.
 
 ### Variables de entorno del backend
 
@@ -167,32 +173,33 @@ El backend lee más de 160 variables de entorno. La referencia completa, con val
 | `API_URL` | URL pública del backend (para links en correos) |
 | `FRONTEND_URL` | URL del frontend, para CORS |
 | `JWT_SECRET` | String aleatorio de 32+ caracteres |
-| `LLM_PROVIDER` | `azure`, `openai` u `openrouter` |
-| `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` | Credenciales del recurso Azure OpenAI |
-| `AZURE_OPENAI_DEPLOYMENT_*` | Deployments por tier (SMALL, MEDIUM, LARGE, EMBEDDING, TTS, DALLE) |
+| `LLM_PROVIDER` | `anthropic`, `azure`, `openai` u `openrouter` |
+| `ANTHROPIC_API_KEY` | Clave de Claude, con `LLM_PROVIDER=anthropic` |
+| `AZURE_OPENAI_ENDPOINT` / `AZURE_OPENAI_API_KEY` | Credenciales del recurso Azure OpenAI (embeddings) |
+| `ORIGIN_SECRET` | Secreto compartido con la función de Pages |
 
 Los bloques opcionales —redes sociales, R2, correo, agenda de incidencia, límites de concurrencia y de tasa— están documentados en `.env.sample` y desactivan su funcionalidad si faltan, sin impedir el arranque.
 
 ### Notas de arquitectura
 
-- **Migraciones:** El workflow CI **no** corre `prisma migrate deploy`. Las migraciones se aplican manualmente a la base de producción antes del deploy que las requiera. Ver `.context/database-migrations.md`.
-- **Jobs cron:** Corren in-process vía node-cron. No se necesita un worker separado. El programador lee su registro al arrancar, así que un job nuevo exige reiniciar el backend.
-- **Shutdown graceful:** Maneja `SIGTERM` drenando tareas LLM en vuelo antes de desconectarse.
-- **Prerendering:** El build del frontend usa `@prerenderer/rollup-plugin` con Chrome headless (corre en el runner de GitHub, no en el build container de Azure).
-- **Health check:** `GET /health` verifica conectividad con la base. **No es alcanzable desde internet**: el Static Web App solo enruta `/api/*` hacia el backend, y el App Service exige autenticación en su dominio directo. Lo consumen las sondas internas de Azure. Para verificar desde fuera, usa un endpoint público que llegue a la base, como `/api/homepage`.
+- **Migraciones:** el despliegue **no** corre `prisma migrate deploy`. Las migraciones se aplican a mano en la base de producción antes del push que las requiera. Ver `.context/database-migrations.md`.
+- **Jobs cron:** corren in-process vía node-cron. No se necesita un worker separado. El programador lee su registro al arrancar, así que un job nuevo exige reiniciar el backend.
+- **Shutdown graceful:** maneja `SIGTERM` drenando tareas LLM en vuelo antes de desconectarse.
+- **Prerendering:** el build del frontend usa `@prerenderer/rollup-plugin` con Chrome headless y corre en el runner de GitHub.
+- **Health check:** `GET /api/health` verifica conectividad con la base y responde desde internet a través de la función de Pages.
 
 ### Primer deploy
 
 ```bash
-# 1. Aplicar migraciones a la base de producción
+# 1. Aplicar migraciones a la base de producción (desde fkm-app-sp, con las variables de ~/apps/news.env)
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f server/prisma/migrations/<carpeta>/migration.sql
 
-# 2. Crear el primer usuario admin (vía SSH o consola Kudu del App Service)
-cd /home/site/wwwroot && npx tsx src/scripts/create-admin.ts
+# 2. Crear el primer usuario admin (en el servidor, dentro de ~/apps/news/server)
+npx tsx src/scripts/create-admin.ts
 
 # 3. Verificar que el backend responde y llega a la base
-curl -o /dev/null -w '%{http_code}\n' https://impactoindigena.news/api/homepage
-# Respuesta esperada: 200
+curl -s https://impactoindigena.news/api/health
+# Respuesta esperada: {"status":"ok","database":"connected",...}
 ```
 
 ## Project Structure
@@ -200,14 +207,14 @@ curl -o /dev/null -w '%{http_code}\n' https://impactoindigena.news/api/homepage
 ```
 impactoindigena-news/
 ├── client/          # React frontend (Vite + TypeScript + Tailwind)
-├── server/          # Express backend (Prisma + LangChain + Azure OpenAI)
+├── server/          # Express backend (Prisma + LangChain; Claude y Azure OpenAI)
 ├── shared/          # Tipos y constantes compartidos
 ├── .specs/          # Especificaciones de comportamiento (Allium) — qué garantiza el sistema
 ├── .context/        # Documentación de implementación (26 archivos) — cómo está construido
 ├── .plans/          # Planes de desarrollo activos
 │   └── completed/   # Planes completados (archivo)
 ├── .github/
-│   └── workflows/   # CI/CD: ci.yml + deploy-azure.yml + deploy-azure-frontend.yml
+│   └── workflows/   # CI/CD: ci.yml + deploy-cloudflare-frontend.yml + vigilancia-despliegue.yml
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── DESIGN.md        # Sistema de diseño: tipografía, color, espaciado

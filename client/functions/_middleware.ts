@@ -18,22 +18,22 @@
  * LA IP DEL LECTOR. La API cuenta la IP desde la derecha de X-Forwarded-For
  * (`CLIENT_IP_FROM_RIGHT`, server/src/lib/clientIp.ts). Aquí se REEMPLAZA
  * X-Forwarded-For por `CF-Connecting-IP` (la IP que Cloudflare vio, que el
- * lector no puede falsificar). Pero la cadena NO llega igual que con Static Web
- * Apps: Cloudflare agrega la dirección de su Worker y el App Service agrega la
- * salida de Cloudflare, así que son TRES entradas (`lector, worker, salida`) y
- * el lector es la tercera desde la derecha: `CLIENT_IP_FROM_RIGHT=3`. Este
- * comentario decía «el número de saltos no cambia»; con el 2 de antes, todos
- * los lectores compartieron un cupo del 23 al 24-nov-2026.
+ * lector no puede falsificar). El número de entradas depende de lo que haya
+ * entre esta función y la API, y cambió dos veces: con el App Service de Azure
+ * eran TRES (`lector, worker, salida`, `CLIENT_IP_FROM_RIGHT=3`; con el 2 de
+ * antes, todos los lectores compartieron un cupo del 23 al 24-nov-2026). Desde
+ * la mudanza a AWS (26-nov-2026), por el túnel de Cloudflare llegan DOS y el
+ * servidor tiene `CLIENT_IP_FROM_RIGHT=2`. Cada vez que cambie el camino, leer
+ * la forma en el log `client-ip` antes de dar el corte por bueno.
  *
- * EL CANDADO. Si está configurado el secreto `ORIGIN_SECRET`, cada petición lleva
- * `X-Origin-Secret`; la API lo exige cuando Easy Auth deja de ser el candado.
- * Mientras ORIGIN apunte a Static Web Apps (etapa de prueba), no hace falta.
+ * EL CANDADO. Con el secreto `ORIGIN_SECRET` configurado, cada petición lleva
+ * `X-Origin-Secret`, y la API responde 403 a lo que llega sin él.
  */
 
 interface Env {
-  /** Origen al que se reenvía: la API directa o, en la etapa de prueba, Static Web Apps. */
+  /** Origen al que se reenvía: la API en AWS (`origen-api.impactoindigena.news`). */
   ORIGIN: string
-  /** Secreto compartido con la API (opcional hasta el corte). */
+  /** Secreto compartido con la API. */
   ORIGIN_SECRET?: string
 }
 

@@ -130,7 +130,7 @@ other URL in the project lived on `vocesindigenas.org`; this one stayed on
 `impactoindigena.news` on purpose, because LinkedIn matches the redirect URL as a
 string against the app registration, so changing it needs two steps in order
 (add the new URL in the Developer Portal first, then change
-`LINKEDIN_REDIRECT_URI` in Azure and the default in `server/src/config.ts`;
+`LINKEDIN_REDIRECT_URI` on the server (Azure then, AWS since 26-nov-2026) and the default in `server/src/config.ts`;
 the reverse order breaks reauthorization with `redirect_uri_mismatch`). On
 25-nov-2026 `impactoindigena.news` became the main domain again and now serves
 the site and `/api` through Cloudflare Pages, so this URL is simply current and

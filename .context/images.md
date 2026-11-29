@@ -138,7 +138,7 @@ Script: `server/src/scripts/migrations/generar-variantes-web.ts`. Needs the R2 v
 
 One PNG per feed, named `{feedId}.png`, fetched by `server/src/services/favicon.ts`. Three strategies in order: Google's favicon service (`s2/favicons?sz=32`), the `<link rel="icon">` declared by the site, then `/favicon.ico` at the origin. The buffer is written as-is — no resize — so files range from 16x16 to 64x64 depending on what the source publishes.
 
-**The "Obtener favicons" button does nothing visible in production.** `FAVICON_DIR` defaults to `client/public/images/feeds`, which is the **static site** directory. In production the backend runs on App Service and the frontend is a separate Static Web App built from the repo, so a favicon written on the server never reaches the deployed site. Favicons only ship if they are generated locally and committed.
+**The "Obtener favicons" button does nothing visible in production.** `FAVICON_DIR` defaults to `client/public/images/feeds`, which is the **static site** directory. In production the backend runs on AWS and the frontend is a separate Cloudflare Pages site built from the repo (until 26-nov-2026: App Service and Static Web App, same split), so a favicon written on the server never reaches the deployed site. Favicons only ship if they are generated locally and committed.
 
 So when a feed shows no icon in production (the component hides itself, it does not render broken), the fix is:
 

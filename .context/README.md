@@ -65,7 +65,7 @@ spec wins and the context file is what gets corrected.
 | `admin-dashboard.md` | TanStack Query patterns, URL-persisted filters, bulk actions | — |
 | `ui-conventions.md` | SEO checklist, CSS classes, bundle splitting, accessibility, spelling | — |
 | `accessibility.md` | Full WCAG 2.2 AA patterns, ARIA, forms, testing checklist | — |
-| `seo.md` | Sitemap, Azure rewrites, robots.txt, route registration | — |
+| `seo.md` | Sitemap, Cloudflare Pages forwarding, robots.txt, route registration | — |
 | `images.md` | WebP optimization, size presets, CLI commands | — |
 
 The client has one context file of its own: `client/.context/skeletons.md`, on

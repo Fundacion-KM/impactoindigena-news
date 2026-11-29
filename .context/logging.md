@@ -60,8 +60,8 @@ log.debug({ storyId, rating }, 'pre-assessment result')
 
 Two destinations, on **separate paths** since 3-nov-2026:
 
-1. **Stdout**: `pino.destination(1)` in production (JSON, captured by App Service), `pino-pretty` in dev.
-2. **Rotating file**: `pino-roll` in its own transport, JSON, in `LOG_DIR` (production: `/home/LogFiles/app`), one file per day named `server.YYYY-MM-DD.N.log`, kept `LOG_RETENTION_DAYS` days (`opcionesDelArchivo` in `lib/logger.ts`).
+1. **Stdout**: `pino.destination(1)` in production (JSON; captured by App Service until 26-nov-2026; on AWS the API runs as the `fkm-news` service, and where its stdout lands is **not documented yet**), `pino-pretty` in dev.
+2. **Rotating file**: `pino-roll` in its own transport, JSON, in `LOG_DIR` (production on Azure was `/home/LogFiles/app`; on AWS **not verified**), one file per day named `server.YYYY-MM-DD.N.log`, kept `LOG_RETENTION_DAYS` days (`opcionesDelArchivo` in `lib/logger.ts`).
 
 They are combined with `pino.multistream`. **If the file fails, stdout and the server keep going.** The file transport's `error` handler removes it from the multistream (otherwise every later line allocates a discarded «the worker has exited» error) and reconnects it every `LOG_FILE_RETRY_MS` (10 min). It reports on the first failure, every hour while it lasts, and on recovery (30 s without failing after reconnecting), so a gap in the 14-day history does not go unnoticed. Before, both destinations shared one `thread-stream` transport: a failing file destroyed it, every later log line re-emitted the error, and with no handler the process died.
 
