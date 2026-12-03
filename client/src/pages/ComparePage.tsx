@@ -187,7 +187,7 @@ const DIFFERENTIATORS: { icon: ReactNode; title: string; description: string; bo
     ),
     title: 'Cobertura global',
     description:
-      'Más de 82 fuentes en cinco idiomas, incluidas regiones que la mayoría de los agregadores ignora.',
+      'Más de 100 fuentes en español e inglés, incluidas regiones que la mayoría de los agregadores ignora.',
     border: 'border-l-teal-400',
   },
   {
