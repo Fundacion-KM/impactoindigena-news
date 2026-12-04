@@ -6,6 +6,15 @@ import prisma from '../lib/prisma.js'
 
 const log = createLogger('assess_stories')
 
+/**
+ * Health floor for the run. Below this share of successful assessments the job
+ * throws (after persisting what it could) so `lastError`, the panel badge and
+ * the failure alert fire. Same floor as `MIN_FIRST_PASS_RATIO` in preassess.
+ * Until now only "every story failed" threw: a run losing 95 % of its stories
+ * ended green with a `warn`, the exact hole preassess had until 2026-10-12.
+ */
+const MIN_HEALTHY_RATIO = 0.5
+
 export async function runAssessStories(): Promise<void> {
   log.info('starting full assessment job')
 
@@ -64,9 +73,13 @@ export async function runAssessStories(): Promise<void> {
   log.info({ completed: result.completed, errors: result.errors, total: allIds.length }, 'assessment job finished')
 
   // Surface errors to job_runs.last_error so they're visible in the admin panel
-  if (result.errors > 0 && result.completed === 0) {
+  const attempted = result.completed + result.errors
+  if (result.errors > 0 && result.completed / attempted < MIN_HEALTHY_RATIO) {
     const sample = result.firstError?.join(' | ') || 'unknown'
-    throw new Error(`All ${result.errors} story assessments failed. Sample error: ${sample}`)
+    const message = result.completed === 0
+      ? `All ${result.errors} story assessments failed. Sample error: ${sample}`
+      : `Only ${result.completed} of ${attempted} story assessments succeeded (floor ${MIN_HEALTHY_RATIO * 100} %). Sample error: ${sample}`
+    throw new Error(message)
   }
   if (result.errors > 0) {
     log.warn({ errors: result.errors, completed: result.completed }, 'partial assessment failures — check server logs')

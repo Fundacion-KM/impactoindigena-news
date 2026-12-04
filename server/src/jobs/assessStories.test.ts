@@ -138,4 +138,44 @@ describe('runAssessStories', () => {
 
     expect(mockAssessStories).toHaveBeenCalledWith(['story-1', 'story-2'])
   })
+
+  describe('health floor (job fails instead of ending green)', () => {
+    function queueTwoOrMoreStories(ids: string[]) {
+      mockPrisma.issue.findMany.mockResolvedValue([
+        { id: 'issue-1', name: 'Test', minPreRating: null },
+      ])
+      mockGetStoryIdsByStatus
+        .mockResolvedValueOnce(ids) // snapshot: all pre_analyzed
+        .mockResolvedValueOnce(ids) // issue-1: all qualify
+        .mockResolvedValueOnce([]) // unassigned
+    }
+
+    it('throws when every assessment fails, with the sample error', async () => {
+      queueTwoOrMoreStories(['story-1', 'story-2'])
+      mockAssessStories.mockResolvedValue({ completed: 0, errors: 2, firstError: ['boom'] })
+
+      await expect(runAssessStories()).rejects.toThrow(/All 2 story assessments failed.*boom/)
+    })
+
+    it('throws when fewer than half of the assessments succeed', async () => {
+      queueTwoOrMoreStories(['story-1', 'story-2', 'story-3', 'story-4'])
+      mockAssessStories.mockResolvedValue({ completed: 1, errors: 3, firstError: ['Failed to parse'] })
+
+      await expect(runAssessStories()).rejects.toThrow(/Only 1 of 4 story assessments succeeded.*Failed to parse/)
+    })
+
+    it('does not throw at exactly half (the floor is inclusive)', async () => {
+      queueTwoOrMoreStories(['story-1', 'story-2', 'story-3', 'story-4'])
+      mockAssessStories.mockResolvedValue({ completed: 2, errors: 2, firstError: ['x'] })
+
+      await expect(runAssessStories()).resolves.toBeUndefined()
+    })
+
+    it('does not throw on a few stragglers', async () => {
+      queueTwoOrMoreStories(Array.from({ length: 20 }, (_, i) => `story-${i}`))
+      mockAssessStories.mockResolvedValue({ completed: 19, errors: 1, firstError: ['x'] })
+
+      await expect(runAssessStories()).resolves.toBeUndefined()
+    })
+  })
 })

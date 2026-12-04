@@ -86,7 +86,7 @@ Until 2026-09-08 neither call passed a timezone, so node-cron used the process c
 |----------|---------|-----------------|
 | `crawl_feeds` | `runCrawlFeeds` | `0 */6 * * *` (every 6h) |
 | `preassess_stories` | `runPreassessStories` | Configurable. Throws (so `lastError` and the alert fire) when the first pass lets through under 50 % of the queue or makes no progress at all; stragglers in later passes only warn. See `llm-analysis.md` |
-| `assess_stories` | `runAssessStories` | Configurable |
+| `assess_stories` | `runAssessStories` | Configurable. Throws (so `lastError` and the alert fire) when fewer than 50 % of the assessments succeed (inclusive floor: exactly half passes); a few stragglers only warn. See `llm-analysis.md` |
 | `select_stories` | `runSelectStories` | Configurable |
 | `publish_stories` | `runPublishStories` | Configurable |
 | `social_auto_post` | `runSocialAutoPost` | Configurable |

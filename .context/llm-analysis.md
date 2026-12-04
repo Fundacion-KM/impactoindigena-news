@@ -210,6 +210,12 @@ Two locks, both in code (the prompt instruction is soft and stays soft):
 
 `rating` stays strict: a missing rating still fails its batch.
 
+`jobs/assessStories.ts` has the same health floor since 2026-12-01
+(`MIN_HEALTHY_RATIO = 0.5`, inclusive). Before that it only threw when *every*
+assessment failed, so a run losing 95 % of its stories ended green with a `warn`.
+Unlike preassess it makes one pass per run, so the amplification was smaller, but
+the failure was just as invisible.
+
 The job also only takes `fetched` stories crawled in the last
 `PREASSESS_MAX_AGE_DAYS` days (14, `config.preassess.maxAgeDays`). In steady state
 the queue drains every six hours and the window is invisible; it exists so that
