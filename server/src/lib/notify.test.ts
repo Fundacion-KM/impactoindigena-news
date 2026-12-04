@@ -95,6 +95,44 @@ describe('notifyJobFailure — email alert', () => {
     expect(mockSendTransactional).toHaveBeenCalledTimes(1)
   })
 
+  it('does not burn the throttle window when the send fails: the next failure retries', async () => {
+    // Antes el cupo se marcaba ANTES de enviar: si Brevo fallaba, el job quedaba
+    // silenciado throttleHours sin que hubiera salido ningun correo.
+    mockSendTransactional.mockRejectedValueOnce(new Error('brevo down'))
+
+    await notifyJobFailure('email_retry_job', 'first failure')
+    await notifyJobFailure('email_retry_job', 'second failure')
+
+    expect(mockSendTransactional).toHaveBeenCalledTimes(2)
+    expect(mockSendTransactional.mock.calls[1][0].body).toContain('second failure')
+  })
+
+  it('throttles again once an email actually went out after an earlier failed send', async () => {
+    mockSendTransactional.mockRejectedValueOnce(new Error('brevo down'))
+
+    await notifyJobFailure('email_recover_job', 'first failure')
+    await notifyJobFailure('email_recover_job', 'second failure')
+    await notifyJobFailure('email_recover_job', 'third failure')
+
+    expect(mockSendTransactional).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends only one email when the same job fails twice at once', async () => {
+    // El cupo se reserva antes de esperar a Brevo, asi dos fallos simultaneos no
+    // mandan dos correos.
+    let release: () => void = () => {}
+    mockSendTransactional.mockImplementationOnce(
+      () => new Promise<void>((resolve) => { release = resolve }),
+    )
+
+    const first = notifyJobFailure('email_concurrent_job', 'first failure')
+    const second = notifyJobFailure('email_concurrent_job', 'second failure')
+    release()
+    await Promise.all([first, second])
+
+    expect(mockSendTransactional).toHaveBeenCalledTimes(1)
+  })
+
   it('does not email when failureEmail is empty', async () => {
     mockConfig.alerts.failureEmail = ''
     await notifyJobFailure('email_disabled_job', 'boom')

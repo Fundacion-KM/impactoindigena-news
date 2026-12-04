@@ -52,7 +52,7 @@ otra escritura del panel; y la limpieza horaria de tokens vencidos de
 
 **Error tracking**: Each job run updates `lastStartedAt`, `lastCompletedAt`, and `lastError` in the database. Failed jobs don't block subsequent runs.
 
-**Failure notifications**: When a job fails, `notifyJobFailure()` sends a POST to the URL in the `WEBHOOK_URL` environment variable (if set) with the job name, error message, and timestamp. See `server/src/lib/notify.ts`.
+**Failure notifications**: When a job fails, `notifyJobFailure()` sends a POST to the URL in the `WEBHOOK_URL` environment variable (if set) with the job name, error message, and timestamp. It also emails `ALERT_EMAIL`, at most once per job per `ALERT_THROTTLE_HOURS` window (default 6, in memory, so a restart resets it). The window is reserved before the send, so two simultaneous failures of one job send one email, and it is **given back if Brevo fails**: until 2026-12-04 a failed send still burned the window and silenced the job for hours with nothing sent. A failed send is logged at `error`. See `server/src/lib/notify.ts`.
 
 **Hot reload**: When a job's cron expression or enabled flag is updated via the admin API (`PUT /api/admin/jobs/:jobName`), the scheduler automatically reloads — stopping all current cron tasks and re-registering from the database. No server restart needed.
 

@@ -57,6 +57,9 @@ async function sendEmailAlert(jobName: string, error: string): Promise<void> {
     log.info({ jobName }, 'job failure email throttled')
     return
   }
+  // El cupo se reserva ANTES de esperar a Brevo, para que dos fallos simultaneos
+  // del mismo job no manden dos correos, y se devuelve abajo si el envio falla:
+  // un cupo gastado sin correo silencia el job throttleHours sin avisar a nadie.
   lastEmailAt.set(jobName, now)
 
   const safeError = error.length > 1000 ? `${error.slice(0, 1000)}…` : error
@@ -86,7 +89,9 @@ async function sendEmailAlert(jobName: string, error: string): Promise<void> {
     })
     log.info({ jobName, to }, 'job failure email sent')
   } catch (err) {
-    log.warn({ err, jobName }, 'failed to send job failure email')
+    // Nada salio: devolver el cupo para que el proximo fallo del job reintente.
+    lastEmailAt.delete(jobName)
+    log.error({ err, jobName }, 'failed to send job failure email: the alert did NOT go out, the next failure will retry')
   }
 }
 
