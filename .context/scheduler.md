@@ -54,6 +54,8 @@ otra escritura del panel; y la limpieza horaria de tokens vencidos de
 
 **Failure notifications**: When a job fails, `notifyJobFailure()` sends a POST to the URL in the `WEBHOOK_URL` environment variable (if set) with the job name, error message, and timestamp. It also emails `ALERT_EMAIL`, at most once per job per `ALERT_THROTTLE_HOURS` window (default 6, in memory, so a restart resets it). The window is reserved before the send, so two simultaneous failures of one job send one email, and it is **given back if Brevo fails**: until 2026-12-04 a failed send still burned the window and silenced the job for hours with nothing sent. A failed send is logged at `error`. See `server/src/lib/notify.ts`.
 
+**Run history and token check (6B2 and 6B3, 2026-12-06)**: `runJob` opens a run context (`lib/runContext.ts`, `AsyncLocalStorage`) around the handler. LLM calls add their tokens to it (`lib/llmUsageHandler.ts`, see `llm-analysis.md`) and a job may note the queue depth and the stories it sent to the model. When the run ends, `services/jobRunEvents.ts` writes one row to `job_run_events`: `ok`, LLM calls, input / cache / output tokens, per-model breakdown, `cost_usd`, `queue_depth`, `stories`. **No error text**, on purpose: a history of error messages could pile up, with no retention period, personal data some job put in its message; the text stays in the log and in `job_runs.last_error`, which each run overwrites. After a successful run that called the model, its tokens (input + output) are compared with the median of the same job's successful runs in the last 7 days; above `LLM_TOKENS_ANOMALY_FACTOR` (2) times the median, with at least 5 runs to compare, `lastError` gets the message and the alert goes out although the job finished. A job that spends twice its normal cannot end green: in October 2026 cost went 26-fold with every job "completed". **Everything here tolerates the table not existing** (the code can reach production before the 6C17 SQL): without it the row is not written and the check is skipped, with a `warn`.
+
 **Hot reload**: When a job's cron expression or enabled flag is updated via the admin API (`PUT /api/admin/jobs/:jobName`), the scheduler automatically reloads — stopping all current cron tasks and re-registering from the database. No server restart needed.
 
 **Where the live schedule lives**: in the `job_runs` table, not in the code. `seed-jobs.ts` carries `update: {}` on purpose, so it only inserts jobs that do not exist yet -- editing the seed changes nothing in an environment that already ran it. Two consequences:
@@ -84,8 +86,8 @@ Until 2026-09-08 neither call passed a timezone, so node-cron used the process c
 
 | Job Name | Handler | Default Schedule |
 |----------|---------|-----------------|
-| `crawl_feeds` | `runCrawlFeeds` | `0 */6 * * *` (every 6h) |
-| `preassess_stories` | `runPreassessStories` | Configurable. Throws (so `lastError` and the alert fire) when the first pass lets through under 50 % of the queue or makes no progress at all; stragglers in later passes only warn. See `llm-analysis.md` |
+| `crawl_feeds` | `runCrawlFeeds` | `0 */6 * * *` (every 6h). Throws after crawling when more than `CRAWL_MAX_FEED_ERROR_RATIO` (0.5) of the active feeds ended their last crawl unable to download the feed (6B5). See `content-extraction.md` |
+| `preassess_stories` | `runPreassessStories` | Configurable. Throws (so `lastError` and the alert fire) when the first pass lets through under 50 % of the queue or makes no progress at all, or when the queue was over `PREASSESS_MAX_STORIES_PER_RUN` (1,000; the run takes the most recent and leaves the rest, 6B1); stragglers in later passes only warn. See `llm-analysis.md` |
 | `assess_stories` | `runAssessStories` | Configurable. Throws (so `lastError` and the alert fire) when fewer than 50 % of the assessments succeed (inclusive floor: exactly half passes); a few stragglers only warn. See `llm-analysis.md` |
 | `select_stories` | `runSelectStories` | Configurable |
 | `publish_stories` | `runPublishStories` | Configurable |
@@ -99,6 +101,7 @@ Until 2026-09-08 neither call passed a timezone, so node-cron used the process c
 | `cleanup_audit_log` | `runCleanupAuditLog` | Weekly — deletes `audit_log` rows older than `AUDIT_LOG_RETENTION_DAYS` (12 months). Until 2026-09-11 **nothing** purged that table: it grew without a retention period holding `actor_email` and `ip_hash` |
 | `ingest_agenda` | `runIngestAgenda` | Daily — "Incidencia Internacional" ingest (RSS/iCal + OHCHR scrape + LLM enrich) |
 | `agenda_weekly_digest` | `runAgendaWeeklyDigest` | `0 9 * * 5` (Friday 9am) — weekly agenda teaser to social channels (once per ISO week) |
+| `measure_queue_depth` | `runMeasureQueueDepth` | `45 6 * * *` (daily 6:45, before the 7:00 pre-assessment) — counts `fetched` stories in the pre-assessment window and leaves it in `job_run_events.queue_depth` (6B3). Throws when the queue is over `QUEUE_DEPTH_ALERT` (default: the per-run cap, 1,000) or grew on each of the last 3 daily measurements and is already over `QUEUE_GROWTH_MIN` (260, the steady-state maximum measured on 2026-10-13). Without that floor, if daily values were independent, four in a row increasing would come up once every 24 days by chance. A job of its own so it also fires when `preassess_stories` is disabled. Seeded in production by migration `20261206000000_job_run_events` |
 
 ## Adding a New Job
 

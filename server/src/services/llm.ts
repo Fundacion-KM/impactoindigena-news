@@ -1,6 +1,7 @@
 import { ChatOpenAI, AzureChatOpenAI } from '@langchain/openai'
 import { ChatAnthropic } from '@langchain/anthropic'
 import { config } from '../config.js'
+import { LlmUsageHandler } from '../lib/llmUsageHandler.js'
 
 let nextAvailableTime = 0
 
@@ -28,6 +29,9 @@ export async function rateLimitDelay(): Promise<void> {
  */
 function createLLM(tier: 'small' | 'medium' | 'large'): ChatOpenAI {
   const modelConfig = config.llm.models[tier]
+  // Tokens por corrida (6B2): cada modelo lleva su manejador, con el nombre
+  // que se tasa en `config.llm.pricesPerMillionUsd`.
+  const usage = (model: string) => [new LlmUsageHandler({ model })]
 
   // ── Azure OpenAI ─────────────────────────────────────────────────────────
   if (config.llm.provider === 'azure') {
@@ -37,6 +41,7 @@ function createLLM(tier: 'small' | 'medium' | 'large'): ChatOpenAI {
       azureOpenAIApiDeploymentName: config.llm.azure.deployments[tier],
       azureOpenAIApiVersion: config.llm.azure.apiVersion,
       maxRetries: 3,
+      callbacks: usage(config.llm.azure.deployments[tier]),
       // Note: reasoning effort is not used — Azure deployments have their own
       // reasoning settings configured in Azure AI Studio.
     }) as unknown as ChatOpenAI
@@ -53,6 +58,7 @@ function createLLM(tier: 'small' | 'medium' | 'large'): ChatOpenAI {
       apiKey: config.llm.anthropic.apiKey,
       maxRetries: 3,
       maxTokens: 8192,
+      callbacks: usage(config.llm.anthropic.models[tier]),
     }) as unknown as ChatOpenAI
   }
 
@@ -61,6 +67,7 @@ function createLLM(tier: 'small' | 'medium' | 'large'): ChatOpenAI {
     return new ChatOpenAI({
       model: modelConfig.name,
       maxRetries: 3,
+      callbacks: usage(modelConfig.name),
       configuration: {
         baseURL: 'https://openrouter.ai/api/v1',
         apiKey: config.llm.openrouterApiKey,
@@ -77,6 +84,7 @@ function createLLM(tier: 'small' | 'medium' | 'large'): ChatOpenAI {
     model: modelConfig.name,
     reasoning: { effort: modelConfig.reasoningEffort },
     maxRetries: 3,
+    callbacks: usage(modelConfig.name),
   })
 }
 

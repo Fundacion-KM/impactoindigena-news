@@ -28,6 +28,7 @@ import { runIngestAgenda } from './ingestAgenda.js'
 import { runAgendaWeeklyDigest } from './agendaWeeklyDigest.js'
 import { runReconcileCommunityReviews } from './reconcileCommunityReviews.js'
 import { runBrandLane } from './brandLane.js'
+import { runMeasureQueueDepth } from './measureQueueDepth.js'
 
 export const JOB_HANDLERS: Record<string, () => Promise<void>> = {
   crawl_feeds: runCrawlFeeds,
@@ -60,4 +61,5 @@ export const JOB_HANDLERS: Record<string, () => Promise<void>> = {
   agenda_weekly_digest: runAgendaWeeklyDigest,
   reconcile_community_reviews: runReconcileCommunityReviews,
   brand_lane: runBrandLane,
+  measure_queue_depth: runMeasureQueueDepth,
 }

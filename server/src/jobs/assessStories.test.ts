@@ -44,6 +44,21 @@ describe('runAssessStories', () => {
     expect(mockAssessStories).toHaveBeenCalledWith(['story-1', 'story-2'])
   })
 
+  it('anota en la corrida cuantas historias manda al modelo, para el costo por historia (6B4)', async () => {
+    mockPrisma.issue.findMany.mockResolvedValue([{ id: 'issue-1', name: 'Test Issue', minPreRating: null }])
+    mockGetStoryIdsByStatus
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(['story-1', 'story-2'])
+      .mockResolvedValueOnce(['story-3'])
+    mockAssessStories.mockResolvedValue({ completed: 3, errors: 0 })
+    const { newRunContext, runInContext } = await import('../lib/runContext.js')
+    const ctx = newRunContext('assess_stories')
+
+    await runInContext(ctx, () => runAssessStories())
+
+    expect(ctx.stories).toBe(3)
+  })
+
   it('uses per-issue minPreRating when set', async () => {
     mockPrisma.issue.findMany.mockResolvedValue([
       { id: 'issue-1', name: 'Regular', minPreRating: null },

@@ -31,6 +31,17 @@ export const config = {
         large:  process.env.ANTHROPIC_MODEL_LARGE  || 'claude-haiku-5-5',
       },
     },
+    /**
+     * Precios por millón de tokens (USD) con que se tasa cada corrida en
+     * `job_run_events.cost_usd` (6B2). Solo entran precios verificados en una
+     * fuente: un modelo que no está aquí deja el costo en null, no en cero.
+     * Haiku 5.5: página oficial de precios, leída el 21-nov-2026 (ver `anthropic`, arriba).
+     * La caché no está: su precio no se verificó, y una corrida con tokens de
+     * caché queda sin costo (`lib/runContext.ts`).
+     */
+    pricesPerMillionUsd: {
+      'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+    } as Record<string, { input: number; output: number }>,
     azure: {
       endpoint: process.env.AZURE_OPENAI_ENDPOINT || '',       // e.g. https://my-resource.openai.azure.com
       apiKey: process.env.AZURE_OPENAI_API_KEY || '',
@@ -77,6 +88,19 @@ export const config = {
      * assess y a la portada como si fueran de hoy.
      */
     maxAgeDays: parseInt(process.env.PREASSESS_MAX_AGE_DAYS || "14", 10),
+    /**
+     * Tope de historias por corrida (6B1, 6-dic-2026). Si la cola lo supera,
+     * la corrida toma las más recientes, deja el resto para las siguientes y
+     * termina con error para que salga la alerta. Hasta hoy el único freno era
+     * que el job fallara: con la cola en 8.882 no fallaba y el costo pasó de
+     * 1,35 a 35,6 USD/día.
+     *
+     * 1.000 es provisional: en régimen la cola medida fue de 80 a 260 por
+     * corrida (13-oct-2026, con 96 feeds), así que el tope deja pasar una
+     * corrida perdida (≈520) sin sonar y parte en cuatro un atasco como el de
+     * 4.145. Revisarlo con la profundidad de cola diaria (6B3).
+     */
+    maxStoriesPerRun: parseInt(process.env.PREASSESS_MAX_STORIES_PER_RUN || "1000", 10),
   },
   assess: {
     contentMaxLength: 4000,
@@ -395,6 +419,38 @@ export const config = {
     // At most one email per job per this many hours, so a job that keeps
     // failing every cron tick doesn't flood the inbox.
     throttleHours: parseInt(process.env.ALERT_THROTTLE_HOURS || "6", 10),
+  },
+  /**
+   * Métricas por corrida en `job_run_events` (6B2 y 6B3, plan del 6-dic-2026).
+   * Los umbrales son provisionales: se revisan con dos o tres semanas de datos
+   * en la tabla, que hoy no existen.
+   */
+  runMetrics: {
+    /**
+     * 6B2: una corrida que gasta más tokens (entrada + salida) que este múltiplo
+     * de la mediana de las corridas sanas del mismo job en la ventana deja
+     * `lastError` y sale la alerta. El 2 lo fijó el plan. La cola de octubre
+     * llevó el costo de 1,35 a 35,6 USD/día (26 veces) sin que nada sonara.
+     */
+    tokensAnomalyFactor: parseFloat(process.env.LLM_TOKENS_ANOMALY_FACTOR || "2"),
+    tokensWindowDays: 7,
+    /** Sin al menos estas corridas en la ventana no hay mediana que valga: no se compara. */
+    tokensMinSample: 5,
+    /**
+     * 6B3: profundidad de la cola de pre-evaluación medida una vez al día. Sobre
+     * este umbral sale la alerta. Por defecto, el mismo tope por corrida de 6B1:
+     * sobre él la corrida siguiente ya no la vacía.
+     */
+    queueDepthAlert: parseInt(process.env.QUEUE_DEPTH_ALERT || process.env.PREASSESS_MAX_STORIES_PER_RUN || "1000", 10),
+    /** 6B3: alerta si la cola creció en cada una de estas últimas mediciones diarias seguidas... */
+    queueGrowthDays: 3,
+    /**
+     * ...y además ya pasa de esto. Sin piso, el puro azar daría alertas falsas:
+     * si los valores diarios fueran independientes, cuatro seguidos en orden
+     * creciente salen en promedio 1 de cada 24 días (1/4!). 260 es el máximo
+     * medido en régimen (13-oct-2026, 80 a 260 por corrida).
+     */
+    queueGrowthMin: parseInt(process.env.QUEUE_GROWTH_MIN || "260", 10),
   },
   subscribe: {
     confirmTokenExpiryHours: parseInt(

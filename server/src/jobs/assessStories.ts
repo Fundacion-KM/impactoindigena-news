@@ -3,6 +3,7 @@ import { assessStories } from '../services/analysis.js'
 import { config } from '../config.js'
 import { createLogger } from '../lib/logger.js'
 import prisma from '../lib/prisma.js'
+import { currentRun } from '../lib/runContext.js'
 
 const log = createLogger('assess_stories')
 
@@ -66,6 +67,9 @@ export async function runAssessStories(): Promise<void> {
   }
 
   log.info({ storyCount: allIds.length, concurrency: config.concurrency.assess }, 'assessing stories')
+  // Divisor del costo por historia de la línea de costo (6B4), en job_run_events.
+  const run = currentRun()
+  if (run) run.stories = allIds.length
 
   // Each assessStory() call triggers embedding + dedup as fire-and-forget
   const result = await assessStories(allIds)

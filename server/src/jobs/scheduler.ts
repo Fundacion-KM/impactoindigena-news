@@ -5,6 +5,8 @@ import { notifyJobFailure } from '../lib/notify.js'
 import { JOB_HANDLERS } from './handlers.js'
 import { config } from '../config.js'
 import { schedulerStartDecision } from './schedulerGuard.js'
+import { newRunContext, runInContext } from '../lib/runContext.js'
+import { recordJobRunEvent, tokenAnomaly } from '../services/jobRunEvents.js'
 
 const log = createLogger('scheduler')
 
@@ -176,13 +178,28 @@ async function runJob(jobName: string, handler: () => Promise<void>): Promise<vo
     data: { lastStartedAt: new Date(), lastError: null },
   })
 
+  // Contexto de la corrida (6B2 y 6B3): las llamadas al modelo suman aquí sus
+  // tokens y el job puede anotar la cola. Al terminar va a `job_run_events`.
+  const ctx = newRunContext(jobName)
+  const startedAt = new Date()
+
   try {
-    await handler()
+    await runInContext(ctx, handler)
     await prisma.jobRun.update({
       where: { jobName },
       data: { lastCompletedAt: new Date() },
     })
-    log.info({ jobName }, 'completed')
+    log.info({ jobName, llmCalls: ctx.usage.calls, inputTokens: ctx.usage.inputTokens, outputTokens: ctx.usage.outputTokens }, 'completed')
+
+    await recordJobRunEvent(ctx, startedAt, true)
+    // Un job que gasta el doble de lo normal no puede quedar en verde: en
+    // octubre el costo se multiplicó por 26 con todos los jobs «completados».
+    const anomaly = await tokenAnomaly(ctx, startedAt)
+    if (anomaly) {
+      log.error({ jobName }, anomaly)
+      await prisma.jobRun.update({ where: { jobName }, data: { lastError: anomaly } })
+      notifyJobFailure(jobName, anomaly).catch(() => {})
+    }
   } catch (err) {
     let errorMsg = err instanceof Error ? err.message : String(err)
     // Prisma errors include additional details in meta (e.g. raw query DB error code/message)
@@ -195,6 +212,7 @@ async function runJob(jobName: string, handler: () => Promise<void>): Promise<vo
       where: { jobName },
       data: { lastError: errorMsg, lastCompletedAt: new Date() },
     })
+    await recordJobRunEvent(ctx, startedAt, false)
     notifyJobFailure(jobName, errorMsg).catch(() => {})
   } finally {
     runningJobs.delete(jobName)

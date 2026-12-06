@@ -2,6 +2,7 @@ import { getStoryIdsByStatus } from '../services/story.js'
 import { preAssessStories } from '../services/analysis.js'
 import { createLogger } from '../lib/logger.js'
 import { config } from '../config.js'
+import { currentRun } from '../lib/runContext.js'
 
 const log = createLogger('preassess_stories')
 
@@ -20,16 +21,59 @@ const QUEUE_WINDOW = { hoursAgo: config.preassess.maxAgeDays * 24 }
 export async function runPreassessStories(): Promise<void> {
   log.info('starting pre-assessment job')
 
+  // Ver `config.preassess.maxStoriesPerRun`. Se lee al correr y no al cargar
+  // el modulo, para que las pruebas puedan fijarlo.
+  const cap = config.preassess.maxStoriesPerRun
+  if (!Number.isInteger(cap) || cap < 1) {
+    // Un tope ilegible no se toma como "sin tope": eso es justo lo que este
+    // freno vino a impedir. Falla fuerte y sale la alerta.
+    throw new Error(`PREASSESS_MAX_STORIES_PER_RUN debe ser un entero positivo; vale ${cap}`)
+  }
+
   const MAX_PASSES = 5 // safety limit to avoid infinite loop if LLM keeps failing
   let firstPass: { completed: number; total: number } | null = null
+  let queueSize = 0
+  let selection: Set<string> | null = null
 
+  // Las historias de ESTA corrida: en la primera lectura, las `cap` mas
+  // recientes de la cola (`dateCrawled desc`); despues, solo las de esa
+  // seleccion que sigan en `fetched`. Sin esto, con la cola sobre el tope, el
+  // pase 2 tomaria las `cap` siguientes y el tope se multiplicaria por cinco.
+  // Costo: una historia que entra durante la corrida espera a la siguiente.
+  const pending = async (): Promise<string[]> => {
+    const queue = await getStoryIdsByStatus('fetched', QUEUE_WINDOW)
+    if (!selection) {
+      queueSize = queue.length
+      const ids = queue.slice(0, cap)
+      // En job_run_events: la cola con que arrancó (6B3) y las historias que
+      // fueron al modelo, divisor del costo por historia (6B4).
+      const run = currentRun()
+      if (run) {
+        run.queueDepth = queueSize
+        run.stories = ids.length
+      }
+      selection = new Set(ids)
+      return ids
+    }
+    const chosen = selection
+    return queue.filter(id => chosen.has(id))
+  }
+
+  let exhausted = true
   for (let pass = 1; pass <= MAX_PASSES; pass++) {
-    const ids = await getStoryIdsByStatus('fetched', QUEUE_WINDOW)
+    const ids = await pending()
     if (ids.length === 0) {
-      log.info('no fetched stories to pre-assess')
-      return
+      if (pass === 1) {
+        log.info('no fetched stories to pre-assess')
+        return
+      }
+      exhausted = false
+      break
     }
 
+    if (pass === 1 && queueSize > cap) {
+      log.warn({ queueSize, cap }, 'fetched queue exceeds the per-run cap: pre-assessing the most recent only')
+    }
     log.info({ storyCount: ids.length, pass }, 'found fetched stories to pre-assess')
 
     const results = await preAssessStories(ids)
@@ -49,32 +93,51 @@ export async function runPreassessStories(): Promise<void> {
       // primera corrida sana dejo 10 de 4.145 en un lote que Azure rechazaba con
       // 400) y eso no convierte en fallida una corrida que hizo el 99 %.
       if (pass === 1) {
-        throw new Error(`pre-assessment: 0 de ${ids.length} historias pasaron en el primer pase; revisar "batch failed" en el log`)
+        const capNote = capProblem(queueSize, cap)
+        throw new Error(
+          `pre-assessment: 0 de ${ids.length} historias pasaron en el primer pase; revisar "batch failed" en el log` +
+            (capNote ? ` · ${capNote}` : ''),
+        )
       }
+      exhausted = false
       break
     }
 
     // If all were processed, we're done
-    const remaining = await getStoryIdsByStatus('fetched', QUEUE_WINDOW)
+    const remaining = await pending()
     if (remaining.length === 0) {
       log.info({ passes: pass }, 'all fetched stories pre-assessed')
-      assertFirstPassHealthy(firstPass)
-      return
+      exhausted = false
+      break
     }
 
     log.info({ remaining: remaining.length, nextPass: pass + 1 }, 'retrying remaining fetched stories')
   }
 
-  log.warn({ maxPasses: MAX_PASSES }, 'reached max passes — some stories may remain in fetched')
-  assertFirstPassHealthy(firstPass)
+  if (exhausted) log.warn({ maxPasses: MAX_PASSES }, 'reached max passes — some stories may remain in fetched')
+
+  const problems = [firstPassProblem(firstPass), capProblem(queueSize, cap)].filter((p): p is string => p !== null)
+  if (problems.length > 0) throw new Error(problems.join(' · '))
 }
 
-function assertFirstPassHealthy(firstPass: { completed: number; total: number } | null): void {
-  if (!firstPass || firstPass.total === 0) return
+function firstPassProblem(firstPass: { completed: number; total: number } | null): string | null {
+  if (!firstPass || firstPass.total === 0) return null
   const ratio = firstPass.completed / firstPass.total
-  if (ratio >= MIN_FIRST_PASS_RATIO) return
+  if (ratio >= MIN_FIRST_PASS_RATIO) return null
   const pct = Math.round(ratio * 1000) / 10
-  throw new Error(
-    `pre-assessment: solo ${firstPass.completed} de ${firstPass.total} historias pasaron en el primer pase (${pct} %); revisar "batch failed" en el log`,
+  return `pre-assessment: solo ${firstPass.completed} de ${firstPass.total} historias pasaron en el primer pase (${pct} %); revisar "batch failed" en el log`
+}
+
+/**
+ * La cola por sobre el tope no es una falla del modelo, pero si una anomalia
+ * que alguien tiene que ver: un atraso legitimo drena a `cap` por corrida, y
+ * uno que no lo es (un lote que nunca parsea, una fuente que inunda) es el
+ * caso de octubre. El error sale despues de persistir lo procesado.
+ */
+function capProblem(queueSize: number, cap: number): string | null {
+  if (queueSize <= cap) return null
+  return (
+    `pre-assessment: la cola tenía ${queueSize} historias y el tope por corrida es ${cap} (PREASSESS_MAX_STORIES_PER_RUN); ` +
+    `se tomaron las ${cap} más recientes y ${queueSize - cap} quedan para las corridas siguientes`
   )
 }

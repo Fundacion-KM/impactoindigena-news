@@ -144,6 +144,71 @@ For per-run tokens and cost (6B2) there are two ways in:
 
 Cost needs the cache split: `input_tokens` already includes the cached tokens, so pricing `input_tokens` at the plain rate overstates a cache-heavy call. Not verified in this check: which provider production runs today (`LLM_PROVIDER` in `~/apps/news.env` was not read), and what Azure or OpenRouter return.
 
+**Captured since 6-dic-2026 (6B2), the "one place" way.** `createLLM` gives every model a `LlmUsageHandler` (`lib/llmUsageHandler.ts`) that adds each call's `usage_metadata` to the job run in progress. The run is an `AsyncLocalStorage` context that `runJob` opens (`lib/runContext.ts`); calls outside a job (admin panel, scripts, the bulk task queue) have no context and are not counted. Two details that make it work:
+
+- **The handler is awaited** (`_awaitHandler: true`). In `@langchain/core` 1.2.1 a background handler goes to a global p-queue; with the queue busy it runs later, from another task's async context, and can credit the tokens to the wrong run or arrive after the run was saved. The tests do not reproduce that race, so they pin the awaited mode directly.
+- **Structured output keeps the handler.** `ChatAnthropic` 1.5.1 builds `withStructuredOutput` and `bindTools` with `this.withConfig(...)`, which wraps the same instance and its constructor callbacks.
+
+At the end of each run `runJob` writes a row to `job_run_events` (tokens, per-model breakdown, cost, queue depth, stories sent) and compares the run's tokens with the job's own history: see `scheduler.md`, «Run history and token check». Cost is priced only from `config.llm.pricesPerMillionUsd` (Haiku 5.5, official price page read 21-nov-2026); a model without a verified price, or any cache tokens, leaves `cost_usd` null instead of a number that looks exact.
+
+## Cost Line Before Adding Volume (6B4, 2026-12-06)
+
+**Rule:** any change that multiplies volume (new feeds, new categories, a new search query, a wider window) carries a cost line before it ships: extra stories per day × cost per story, set against the daily budget the director fixed with the provider. The jump of 3-sep-2026 (eight categories and 96 feeds) went in without one, and the queue-driven cost reached 26 times the August level before anyone looked.
+
+**The line, as an upper bound:**
+
+```
+Δ USD/day ≤ Δ stories/day × (usd_per_story[preassess_stories] + usd_per_story[assess_stories])
+```
+
+It is an upper bound because it assumes every new story passes pre-assessment and goes to full assessment; indigenous-specific feeds pass far more often than general press, so the bound is the honest number for them. It leaves out what does not scale with input volume (selection, translation and publishing scale with what gets published; embeddings run on Azure at a different price).
+
+**Where each factor comes from — measured, never estimated:**
+
+| Factor | Source |
+|---|---|
+| Δ stories/day | Each candidate feed's own publishing rate: items with a date in the feed window, `(n − 1) / span in days`. A short window is noisy: say so next to the number |
+| usd_per_story | `job_run_events`, last 7 days, with the query below. Needs the 6C17 migration and a week of runs; until then the line has no money figure, only the volume |
+| Daily budget | The provider's spend limit, set by the director (Anthropic console). Not in the code |
+
+```sql
+-- Costo por historia de cada etapa, últimos 7 días (solo lectura).
+SELECT job_name,
+       count(*)                                              AS corridas,
+       sum(stories)                                          AS historias,
+       round(sum(input_tokens + output_tokens)::numeric / nullif(sum(stories), 0)) AS tokens_por_historia,
+       sum(cost_usd) FILTER (WHERE cost_usd IS NOT NULL)
+         / nullif(sum(stories) FILTER (WHERE cost_usd IS NOT NULL), 0)              AS usd_por_historia,
+       count(*) FILTER (WHERE cost_usd IS NULL)              AS corridas_sin_costo
+  FROM job_run_events
+ WHERE started_at >= now() - interval '7 days'
+   AND job_name IN ('preassess_stories', 'assess_stories')
+   AND stories > 0
+ GROUP BY job_name;
+```
+
+`corridas_sin_costo` above zero means a model without a verified price or cache tokens: the per-story figure then covers only the priced runs, say so.
+
+**Applied to the 12 feeds of 6C7 (measured 6-dic-2026 from each feed, with the crawler's own User-Agent; all answered 200):**
+
+| Feed | Items in window | Newest (days ago) | Items/day |
+|---|---:|---:|---:|
+| Waatea News | 10 | 2.9 | 9.00 |
+| Prensa Comunitaria | 12 | 1.8 | 5.36 |
+| Native News Online | 10 | 0.6 | 3.73 |
+| The Guardian · Indigenous Australians | 20 | 1.0 | 0.75 |
+| The Guardian · Indigenous peoples | 20 | 2.2 | 0.62 |
+| Agencia Tierra Viva | 10 | 1.9 | 0.59 |
+| AIDESEP | 6 | 1.8 | 0.31 |
+| Intercontinental Cry | 10 | 38.0 | 0.23 |
+| Observatorio Ciudadano | 10 | 2.2 | 0.21 |
+| Endémico | 10 | 6.3 | 0.19 |
+| IndigenousX | 18 | 17.7 | 0.06 |
+| First Nations Major Projects Coalition | 10 | 13.1 | 0.02 |
+| **Total** | | | **21.07** |
+
+Against the 50,564 stories evaluated in the 90 days of the source audit (561.8 per day, 2-dic-2026, before 37 feeds were switched off on 6-dic), the twelve add about 3.8 % to the stories entering pre-assessment. Three feeds carry 86 % of it, and their windows are short (Waatea: 10 items in under a day), so their rates are the noisiest. **The money figure is still open:** it needs `usd_per_story` from a week of `job_run_events`. Since pre-assessment cost is proportional to stories sent, the pre-assessment part of the increase is the same ~3.8 % of whatever that stage costs today (a little more, since 37 feeds are gone from the base).
+
 ## Analysis Stages
 
 ### 0. Reclassification (Batch, Non-destructive)
@@ -161,6 +226,8 @@ Screens multiple stories per LLM call (10 per batch, fewer for Chinese text). `f
 **Failed batches** (shared by pre-assessment, reclassification and emotion tagging, in `runBatchClassification`): a batch the API rejects with a 400 is about its content and `withRetry` does not retry it, so it is retried story by story; the others pass and the one that fails is logged as `story failed on its own` with its `storyId`. Any other failure logs `batch failed` with the batch's `storyIds`. The known 400 was `Invalid body: failed to parse JSON value`: truncating with `substring` can split an emoji and leave half a surrogate pair, which `JSON.stringify` writes as `\ud83d` and Azure rejects. `sanitizeUntrustedContent()` replaces lone surrogates with U+FFFD, and every crawled text goes through it after truncation (preassess, assess, brand lane). Until 13-oct-2026 one such story sank its batch of 10 in every pass.
 
 **Zod schema**: `preAssessResultSchema` — array of `{ articleId, issueSlug, rating, emotionTag }`
+
+**Per-run cap (6B1, 2026-12-06)**: a run sends at most `PREASSESS_MAX_STORIES_PER_RUN` stories (default 1,000), the most recent of the `fetched` queue (`dateCrawled desc`). Retry passes stay inside that selection: without it, with the queue over the cap, pass 2 would take the next 1,000 and the cap would be worth five times its value. When the queue was over the cap the run throws after persisting its work (same mechanism as the 50 % floor; both messages go together if both apply), so `lastError` and the alert fire. An unreadable cap (not a positive integer) throws before touching the queue instead of running uncapped. Why 1,000: in steady state the queue measured 80 to 260 per run (13-oct-2026, 96 feeds), so one missed run (~520) does not trip it, and a backlog like October's 4,145 drains in four runs. Provisional: review it with the daily queue depth (6B3). Cost of the cap: a story that arrives during a run waits for the next one.
 
 **Threshold**: Only stories rated >= 3 proceed to full assessment.
 

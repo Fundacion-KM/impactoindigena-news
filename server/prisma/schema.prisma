@@ -375,6 +375,30 @@ model JobRun {
   @@map("job_runs")
 }
 
+// Una fila por corrida de job (6B2 y 6B3, plan del 6-dic-2026): tokens, costo y
+// profundidad de cola. `job_runs` tiene una sola fila por job y no guarda
+// historia. Sin texto de error a propósito: ver services/jobRunEvents.ts.
+model JobRunEvent {
+  id                  String   @id @default(uuid())
+  jobName             String   @map("job_name")
+  startedAt           DateTime @map("started_at")
+  finishedAt          DateTime @map("finished_at")
+  ok                  Boolean
+  llmCalls            Int      @default(0) @map("llm_calls")
+  inputTokens         Int      @default(0) @map("input_tokens")
+  cacheReadTokens     Int      @default(0) @map("cache_read_tokens")
+  cacheCreationTokens Int      @default(0) @map("cache_creation_tokens")
+  outputTokens        Int      @default(0) @map("output_tokens")
+  usageByModel        Json?    @map("usage_by_model")
+  costUsd             Float?   @map("cost_usd")
+  queueDepth          Int?     @map("queue_depth")
+  stories             Int?
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@index([jobName, startedAt])
+  @@map("job_run_events")
+}
+
 // --- Bluesky Tables ---
 
 model BlueskyPost {

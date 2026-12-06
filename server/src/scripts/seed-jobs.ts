@@ -119,6 +119,11 @@ const JOB_SEEDS: Array<{ jobName: string; cronExpression: string; enabled?: bool
   // para que el rescate de Voces Mapuche vea lo descartado. Nace DESHABILITADO; en
   // producción lo siembra la migración 20261013000000. No llama al modelo sin D5_ENABLED=true.
   { jobName: 'brand_lane', cronExpression: '30 1,7,13,19 * * *', enabled: false },
+  // measure_queue_depth: diario 6:45 — mide la cola de pre-evaluación, la deja en
+  // job_run_events y alerta si pasa del umbral o crece tres días seguidos (6B3,
+  // 6-dic-2026). Solo lee y escribe una fila: nace habilitado. En producción lo
+  // siembra la migración 20261206000000.
+  { jobName: 'measure_queue_depth', cronExpression: '45 6 * * *', enabled: true },
 ]
 
 async function main() {
