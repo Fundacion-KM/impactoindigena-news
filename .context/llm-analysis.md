@@ -124,6 +124,26 @@ Safeguards 2 and 3 of the legitimate-interest assessment (EILE v1.2, §7), adopt
 
 Both pre-assessment and reclassification use `runBatchClassification()` in `analysis.ts` — a generic helper that handles DB fetching, issue slug resolution, batching, semaphore-gated concurrent LLM calls, progress reporting, and DB transaction writes. Callers provide the LLM instance, schema, prompt builder, and an update function that determines which fields to write per story. The `fallbackToFeedIssue` option controls whether stories omitted from the LLM response get their `issueId` overwritten to the feed default (enabled for pre-assessment, disabled for reclassification to preserve existing assignments).
 
+**A batch that fails reports every story in it as failed** (`count` = batch size, since 6-dic-2026). It used to report `count: 1`, so the admin bulk tasks (`bulkPreAssess`, `bulkReclassify`, `bulkTagEmotions`, which sum these events in `taskRegistry`) showed «1 failed» for a dead batch of 10 and left the other 9 uncounted. The scheduled `preassess_stories` job does not depend on these events: it compares results against the queue and fails under 50 % on the first pass.
+
+## Token Usage per Call (checked 6-dic-2026, item 6A7)
+
+**The data exists; the pipeline throws it away.** With `LLM_PROVIDER=anthropic`, `ChatAnthropic` (`@langchain/anthropic` 1.5.1) puts `usage_metadata` on every non-streaming `AIMessage` (`dist/utils/message_outputs.js`, `buildUsageMetadata`):
+
+| Field | Meaning |
+|---|---|
+| `input_tokens` | **All** input: plain + cache creation + cache read |
+| `input_token_details.cache_creation` / `.cache_read` | The cached part, priced differently from plain input |
+| `output_tokens` | Output |
+
+But `withStructuredOutput(schema)` returns only the parsed object. Only the calls that pass `includeRaw: true` see the usage: `storyBody.ts`, `storyCarousel.ts` and two measuring scripts. The pipeline (`runBatchClassification`, `assessStory`, `selectStories`) and the rest of the ~41 `withStructuredOutput` call sites do not.
+
+For per-run tokens and cost (6B2) there are two ways in:
+- **One place:** a LangChain callback on the model built in `createLLM` (`services/llm.ts`). `handleLLMEnd` receives the generation's message with its `usage_metadata`, whatever the call site does with the output. This is the recommended one.
+- **Per call:** `includeRaw: true` at every call site. More edits, and each site must then handle `parsed: null` itself (see `storyCarousel.ts`).
+
+Cost needs the cache split: `input_tokens` already includes the cached tokens, so pricing `input_tokens` at the plain rate overstates a cache-heavy call. Not verified in this check: which provider production runs today (`LLM_PROVIDER` in `~/apps/news.env` was not read), and what Azure or OpenRouter return.
+
 ## Analysis Stages
 
 ### 0. Reclassification (Batch, Non-destructive)

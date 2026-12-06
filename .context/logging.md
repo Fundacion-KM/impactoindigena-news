@@ -60,8 +60,21 @@ log.debug({ storyId, rating }, 'pre-assessment result')
 
 Two destinations, on **separate paths** since 3-nov-2026:
 
-1. **Stdout**: `pino.destination(1)` in production (JSON; captured by App Service until 26-nov-2026; on AWS the API runs as the `fkm-news` service, and where its stdout lands is **not documented yet**), `pino-pretty` in dev.
-2. **Rotating file**: `pino-roll` in its own transport, JSON, in `LOG_DIR` (production on Azure was `/home/LogFiles/app`; on AWS **not verified**), one file per day named `server.YYYY-MM-DD.N.log`, kept `LOG_RETENTION_DAYS` days (`opcionesDelArchivo` in `lib/logger.ts`).
+1. **Stdout**: `pino.destination(1)` in production (JSON; captured by App Service until 26-nov-2026), `pino-pretty` in dev. On AWS the API runs as the systemd service **`fkm-news`** on `fkm-app-sp` (see «Production on AWS» below).
+2. **Rotating file**: `pino-roll` in its own transport, JSON, in `LOG_DIR` (production on Azure was `/home/LogFiles/app`; on AWS see below), one file per day named `server.YYYY-MM-DD.N.log`, kept `LOG_RETENTION_DAYS` days (`opcionesDelArchivo` in `lib/logger.ts`).
+
+### Production on AWS (since 29-nov-2026) · documented, not verified on the server
+
+Source: the migration log in the sibling repo, `impactoindigena/docs/MUDANZA_AWS_SAO_PAULO_2026-11-25.md` (read 6-dic-2026). **None of this was read on the live server**; check it in the next SSH session before relying on it.
+
+| What | What the migration log says | Line |
+|---|---|---|
+| Service | systemd unit **`fkm-news`** (API on port 8080 behind the Cloudflare tunnel) | 203 |
+| Health of the unit | `systemctl is-active fkm-org fkm-news cloudflared` | 261 |
+| `LOG_DIR` | changes from `/home/LogFiles/app` to **`/var/log/fkm-news`** at the cutover | 215-216 |
+| Env file | `~/apps/news.env` (also holds `ALERT_EMAIL`) | 426 |
+
+Not documented anywhere: the unit file itself (no `StandardOutput=` was found), so where stdout lands is **inferred, not read**: systemd's default sends it to the journal, `journalctl -u fkm-news`. The host already uses the journal for its deploy unit (`journalctl -u fkm-desplegar`, line 383). Also unverified: that `/var/log/fkm-news` exists and is writable by the service user. If it is not, the file transport fails and retries every `LOG_FILE_RETRY_MS` while stdout keeps going, and the 14-day file history the Privacy Policy promises would not exist.
 
 They are combined with `pino.multistream`. **If the file fails, stdout and the server keep going.** The file transport's `error` handler removes it from the multistream (otherwise every later line allocates a discarded «the worker has exited» error) and reconnects it every `LOG_FILE_RETRY_MS` (10 min). It reports on the first failure, every hour while it lasts, and on recovery (30 s without failing after reconnecting), so a gap in the 14-day history does not go unnoticed. Before, both destinations shared one `thread-stream` transport: a failing file destroyed it, every later log line re-emitted the error, and with no handler the process died.
 

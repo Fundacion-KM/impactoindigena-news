@@ -2,8 +2,8 @@
 
 > Tabla por feed (207 filas, con motivo): [`2026-12-02_auditoria-fuentes.csv`](2026-12-02_auditoria-fuentes.csv).
 > SQL listos, probados en un clon desechable: `server/prisma/limpieza/2026-12-02_fuentes-comprobar.sql` (solo lectura) · `…-aplicar-a.sql` · `…-aplicar-b.sql`.
-> **Nada se tocó en producción. Nada se commiteó.**
-> **Actualización 2-dic, tarde (C1, decidido por el director):** la sección «Relevancia real: indígena vs. internacional» se retiró de `client/src/pages/ComparePage.tsx` (sin commit, sin publicar). `tsc` limpio, 759 tests del cliente en verde y el prerender de `/compare` ya no la trae. Falta commitear y publicar a mano en Cloudflare Pages. En la misma página, «Más de 82 fuentes en cinco idiomas» tampoco es cierto: la API del 2-dic da 146 fuentes en dos idiomas (es 82, en 64).
+> **Estado al 6-dic-2026 (esta cabecera decía «Nada se tocó en producción. Nada se commiteó.», cierto el 2-dic al escribirla).** El informe, el CSV y los tres SQL se versionaron en `f730948` (2-dic). En AWS, el director corrió `…-comprobar.sql` y aplicó el 6-dic los SQL A (17 apagados) y B (6 apagados y Indigenous Environmental Network reactivada), más dos SQL nuevos que salieron de los 24 «REVISAR»: `2026-12-06_fuentes-aplicar-c.sql` (12 apagados) y `…-aplicar-d.sql` (Inside Climate News y Austerra, que dan 403 desde octubre). En total, 37 apagados y 1 reactivado: 146 → 110 activas, calculado desde el CSV de AWS y no medido. Desactivar no borra: las notas publicadas de esos feeds siguen en el sitio. La reevaluación del lote local queda para el 27-dic.
+> **Actualización 2-dic, tarde (C1, decidido por el director):** la sección «Relevancia real: indígena vs. internacional» se retiró de `client/src/pages/ComparePage.tsx`. `tsc` limpio, 759 tests del cliente en verde y el prerender de `/compare` ya no la trae. **Commiteada en `f53cd25` y publicada a mano en Cloudflare Pages el 3-dic.** En la misma página, «Más de 82 fuentes en cinco idiomas» tampoco es cierto: la API del 2-dic da 146 fuentes en dos idiomas (es 82, en 64). **Corregido a «Más de 100 fuentes en español e inglés» en `e6ea1ad`, publicado el 3-dic.**
 
 ---
 
