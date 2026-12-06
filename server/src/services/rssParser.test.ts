@@ -20,6 +20,13 @@ vi.mock('rss-parser', () => {
   }
 })
 
+// `safeAxiosGet` resuelve el nombre antes de bajar (guardia SSRF de `utils/urlValidation.ts`).
+// Las pruebas no tienen red (`src/test/sin-red.ts`): cualquier nombre resuelve a una IP pública.
+vi.mock('node:dns/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:dns/promises')>()),
+  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
+}))
+
 const { parseFeed } = await import('./rssParser.js')
 
 function axiosResponse(data: string, status = 200, headers: Record<string, string> = {}) {

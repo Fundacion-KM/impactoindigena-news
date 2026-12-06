@@ -21,6 +21,11 @@ vi.mock('../../lib/prisma.js', () => ({ default: mockPrisma }))
 const mockAviso = vi.hoisted(() => ({ avisoParaPublicar: vi.fn(async () => null as unknown) }))
 vi.mock('../../services/avisoClientes.js', () => mockAviso)
 
+// Si la imagen guardada no es del medio, la portada va a buscar la og:image al
+// original. Sin red en los tests (`src/test/sin-red.ts`): no hay og:image y la
+// portada sale con el fondo de marca.
+vi.mock('../../lib/extract-og-image.js', () => ({ fetchOgImage: vi.fn(async () => null) }))
+
 const mockLLM = vi.hoisted(() => ({
   invoke: vi.fn(),
   withStructuredOutput: vi.fn(),

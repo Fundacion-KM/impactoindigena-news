@@ -24,6 +24,13 @@ vi.mock('@mozilla/readability', () => ({
   },
 }))
 
+// `safeAxiosGet` resuelve el nombre antes de bajar (guardia SSRF de `utils/urlValidation.ts`).
+// Las pruebas no tienen red (`src/test/sin-red.ts`): cualquier nombre resuelve a una IP pública.
+vi.mock('node:dns/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:dns/promises')>()),
+  lookup: vi.fn(async () => [{ address: '93.184.216.34', family: 4 }]),
+}))
+
 const { extractContent, _resetApiState, ApiThrottle } = await import('./extractor.js')
 
 const LONG_TEXT = 'A '.repeat(200)

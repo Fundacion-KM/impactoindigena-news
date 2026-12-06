@@ -40,6 +40,10 @@ vi.mock('../../lib/vectors.js', () => ({
 const mockNotify = vi.hoisted(() => ({ notifyJobFailure: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../../lib/notify.js', () => ({ notifyJobFailure: mockNotify.notifyJobFailure }))
 
+// La ruta de una noticia sin imagen busca la og:image del original en segundo plano.
+// Las pruebas no tienen red (`src/test/sin-red.ts`): la búsqueda se simula.
+vi.mock('../../lib/extract-og-image.js', () => ({ fetchOgImage: vi.fn(async () => null) }))
+
 process.env.PUBLIC_API_KEY = TEST_API_KEY
 
 const { default: app } = await import('../../app.js')

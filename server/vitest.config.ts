@@ -5,6 +5,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Ninguna prueba sale a la red: el guardia la hace fallar si lo intenta (src/test/sin-red.ts).
+    setupFiles: ['./src/test/sin-red.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
