@@ -12,7 +12,10 @@ import { AsyncLocalStorage } from 'node:async_hooks'
  * contexto y no se cuentan.
  */
 
-export interface LlmUsage {
+// `type` y no `interface`: `byModel` se guarda en una columna JSON y Prisma
+// solo acepta objetos con firma de índice implícita, que una interfaz no tiene.
+// Con `interface`, `tsc` falla al compilar `jobRunEvents.ts` (CI de a769b60).
+export type LlmUsage = {
   calls: number
   /** Toda la entrada, incluida la que vino de caché (así la cuenta LangChain). */
   inputTokens: number
