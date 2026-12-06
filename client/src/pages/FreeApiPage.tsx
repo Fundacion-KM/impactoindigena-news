@@ -28,7 +28,7 @@ const RSS_TOPICS = [
 ]
 
 const META = {
-  title: 'API de noticias ind\u00edgenas \u2014 Gratis y sin clave | Voces Ind\u00edgenas',
+  title: 'API de noticias ind\u00edgenas \u2014 Gratis y sin clave | Impacto Ind\u00edgena News',
   description:
     'API gratuita con noticias ind\u00edgenas y globales seleccionadas por IA. Sin clave de acceso, sin publicidad en los datos. Recibe notas sobre derechos ind\u00edgenas, medio ambiente y más.',
   url: `${SEO.siteUrl}/free-api`,
@@ -42,14 +42,14 @@ const pageSchema = {
   url: META.url,
   mainEntity: {
     '@type': 'WebAPI',
-    name: 'API de noticias de Voces Ind\u00edgenas',
+    name: 'API de noticias de Impacto Ind\u00edgena News',
     description:
       'API gratuita y curada de noticias sobre derechos ind\u00edgenas, medio ambiente y temas globales. Sin autenticación requerida.',
     url: `${SEO.siteUrl}/developers`,
     documentation: `${SEO.siteUrl}/developers`,
     provider: {
       '@type': 'Organization',
-      name: 'Voces Ind\u00edgenas',
+      name: 'Impacto Ind\u00edgena News',
       url: SEO.siteUrl,
     },
   },
@@ -60,7 +60,7 @@ const breadcrumb = buildBreadcrumbSchema([
   { name: 'API gratuita', url: META.url },
 ])
 
-const COMPARISON_HEADERS = ['', 'Voces Ind\u00edgenas', 'API de noticias típica (NewsAPI, GNews, etc.)']
+const COMPARISON_HEADERS = ['', 'Impacto Ind\u00edgena News', 'API de noticias típica (NewsAPI, GNews, etc.)']
 
 const COMPARISON_ROWS = [
   {

@@ -10,7 +10,7 @@ import { publicApi } from '../lib/api'
 import type { RegionStat } from '../lib/api'
 
 const META = {
-  title: 'Comparar fuentes de noticias \u2014 Voces Ind\u00edgenas',
+  title: 'Comparar fuentes de noticias \u2014 Impacto Ind\u00edgena News',
   description:
     'Comparación directa entre Google News, Flipboard, Ground News, News Minimalist y más. Descubre cómo se diferencian en curación por IA, privacidad, transparencia de fuentes y coste.',
   url: `${SEO.siteUrl}/compare`,
@@ -52,7 +52,7 @@ function CellContent({ cell }: { cell: CellValue }) {
   )
 }
 
-// Each row: us = Voces Indígenas cell, them = one cell per competitor (same order as COMPETITORS)
+// Each row: us = Impacto Indígena News cell, them = one cell per competitor (same order as COMPETITORS)
 // Sources: pm/references/marketing/competitors/*.md
 const ROWS: { us: CellValue; them: CellValue[] }[] = [
   {

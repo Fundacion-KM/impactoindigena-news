@@ -6,7 +6,7 @@ import StructuredData from '../components/StructuredData'
 import LandingCta from '../components/LandingCta'
 
 const META = {
-  title: 'Sin publicidad, sin rastreo \u2014 Voces Ind\u00edgenas',
+  title: 'Sin publicidad, sin rastreo \u2014 Impacto Ind\u00edgena News',
   description:
     'Un resumen diario de noticias sin publicidad, sin rastreo y sin cebo de clics. Sin cookies, sin perfiles analíticos, sin optimización por engagement. Solo las notas que importan.',
   url: `${SEO.siteUrl}/no-ads-no-tracking`,

@@ -11,9 +11,9 @@ import { getCategoryColor } from '../lib/category-colors'
 import { GEOGRAPHIC_SLUGS, ISSUE_ORDER } from '../lib/issue-order'
 
 const META = {
-  title: 'Metodolog\u00eda \u2014 C\u00f3mo la IA cura las noticias | Voces Ind\u00edgenas',
+  title: 'Metodolog\u00eda \u2014 C\u00f3mo la IA cura las noticias | Impacto Ind\u00edgena News',
   description:
-    'Fuentes especializadas, un pipeline de IA en m\u00faltiples etapas y total transparencia. Aprende exactamente c\u00f3mo Voces Ind\u00edgenas selecciona las noticias m\u00e1s relevantes para los pueblos ind\u00edgenas.',
+    'Fuentes especializadas, un pipeline de IA en m\u00faltiples etapas y total transparencia. Aprende exactamente c\u00f3mo Impacto Ind\u00edgena News selecciona las noticias m\u00e1s relevantes para los pueblos ind\u00edgenas.',
   url: `${SEO.siteUrl}/methodology`,
 }
 
@@ -22,7 +22,7 @@ const techArticleSchema = {
   '@type': 'TechArticle',
   headline: 'Metodolog\u00eda \u2014 C\u00f3mo la IA cura las noticias',
   description:
-    'Explicaci\u00f3n detallada del pipeline de curaci\u00f3n de noticias con IA de Voces Ind\u00edgenas, cubriendo fuentes especializadas en pueblos ind\u00edgenas de todo el mundo.',
+    'Explicaci\u00f3n detallada del pipeline de curaci\u00f3n de noticias con IA de Impacto Ind\u00edgena News, cubriendo fuentes especializadas en pueblos ind\u00edgenas de todo el mundo.',
   url: META.url,
   author: {
     '@type': 'Organization',

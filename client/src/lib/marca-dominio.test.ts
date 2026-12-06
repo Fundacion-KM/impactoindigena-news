@@ -111,6 +111,23 @@ describe('el nombre del medio', () => {
     expect(layout).toContain('aria-label="Impacto Indígena News"')
     expect(layout).not.toContain('Voces Indígenas')
   })
+
+  /*
+   * 6-dic-2026 (6A3): cuatro paginas de las que leen los buscadores seguian
+   * firmando como «Voces Indigenas» en la pestaña, la descripcion, el JSON-LD y
+   * la tabla de /free-api. Escriben las tildes con escapes (í), asi que un
+   * grep de «Voces Indígenas» no las veia: se comparan las dos formas.
+   */
+  it.each([
+    'src/pages/ComparePage.tsx',
+    'src/pages/MethodologyPage.tsx',
+    'src/pages/FreeApiPage.tsx',
+    'src/pages/NoAdsNoTrackingPage.tsx',
+  ])('%s nombra al medio como Impacto Indigena News', (archivo) => {
+    const fuente = sinComentarios(leer(archivo)).replace(/\\u00ed/g, 'í')
+    expect(fuente).not.toContain('Voces Indígenas')
+    expect(fuente).toMatch(/title: '[^']*Impacto Indígena News'/)
+  })
 })
 
 describe('la imagen que se ve al compartir un enlace', () => {
