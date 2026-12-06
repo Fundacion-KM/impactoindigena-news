@@ -64,6 +64,43 @@ describe('puntuar: ninguna señal decide sola', () => {
   })
 })
 
+// Tope por idioma (6-dic-2026). Caso real: 425 «lectores» de China, todos con idioma ajeno,
+// entrada directa, interacción, dos páginas o más y una ficha: 50+10+5−10+10+5 = 70, justo el umbral.
+describe('puntuar: tope por idioma ajeno al sitio', () => {
+  const perfilChina: Partial<Senales> = { interactuo: true, idioma: 'incoherente', paginas: 2, vioFicha: true }
+
+  it('el perfil de China, que sumaba exactamente 70, queda en 69 y «dudoso»', () => {
+    const r = puntuar(s(perfilChina))
+    expect(r.puntaje).toBe(69)
+    expect(r.categoria).toBe('dudoso')
+    expect(r.motivos).toContain('−tope: con idioma ajeno al sitio no pasa de «dudoso»')
+  })
+
+  it('el mismo comportamiento con idioma coherente o sin dato sigue siendo «lector»', () => {
+    expect(puntuar(s({ ...perfilChina, idioma: 'coherente' })).categoria).toBe('lector')
+    expect(puntuar(s({ ...perfilChina, idioma: 'sin_dato' })).categoria).toBe('lector')
+  })
+
+  it('aunque todo lo demás sume mucho (búsqueda, móvil, tres páginas), no pasa de 69', () => {
+    const r = puntuar(s({ ...perfilChina, origen: 'search', dispositivo: 'mobile', paginas: 3 }))
+    expect(r.puntaje).toBe(69)
+    expect(r.categoria).toBe('dudoso')
+  })
+
+  it('es un tope y no una resta: quien ya está por debajo no cambia ni recibe el motivo', () => {
+    const r = puntuar(s({ idioma: 'incoherente', vioFicha: true }))
+    expect(r.puntaje).toBe(45)
+    expect(r.categoria).toBe('dudoso')
+    expect(r.motivos.join(' ')).not.toContain('tope')
+  })
+
+  it('no rescata a un bot: con idioma ajeno desde una nube sigue en «bot»', () => {
+    const r = puntuar(s({ nube: 'Tencent Cloud', idioma: 'incoherente', vioFicha: true }))
+    expect(r.categoria).toBe('bot')
+    expect(r.motivos.join(' ')).not.toContain('tope')
+  })
+})
+
 describe('puntuar: motivos y límites', () => {
   it('los motivos dicen qué sumó y qué restó', () => {
     expect(puntuar(s({ nube: 'Tencent Cloud' })).motivos).toEqual(['−5 sin interacción', '−15 red de nube (Tencent Cloud)'])

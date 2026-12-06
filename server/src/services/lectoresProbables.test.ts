@@ -47,6 +47,23 @@ describe('agregar', () => {
   })
 })
 
+describe('agregar: tope por idioma ajeno al sitio', () => {
+  // Caso real del 6-dic-2026: visitantes de China con comportamiento de lector (interacción,
+  // dos páginas, una ficha), entrada directa e idioma ajeno. Sin el tope sumaban 70 = «lector».
+  const CN_DE_LECTOR = fila({ country: 'CN', interacted: true, pages: 2, saw_story: true, lang: 'incoherente' })
+
+  it('cuenta ese perfil como «dudoso», no como «lector»', () => {
+    const r = agregar([CN_DE_LECTOR, CN_DE_LECTOR, LECTOR_CL])
+    expect(r.total).toEqual({ bruto: 3, lector: 1, dudoso: 2, bot: 0 })
+    expect(r.porPais.find((p) => p.clave === 'CN')).toEqual({ clave: 'CN', bruto: 2, lector: 0, dudoso: 2, bot: 0 })
+  })
+
+  it('el tope aparece entre los motivos en contra, con su cuenta', () => {
+    const r = agregar([CN_DE_LECTOR, CN_DE_LECTOR, LECTOR_CL])
+    expect(r.motivosEnContra).toContainEqual({ motivo: '−tope: con idioma ajeno al sitio no pasa de «dudoso»', veces: 2 })
+  })
+})
+
 describe('lectoresProbables', () => {
   it('con el interruptor apagado no consulta nada y dice inactivo', async () => {
     flag.on = false

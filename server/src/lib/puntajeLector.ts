@@ -10,6 +10,9 @@
  * de 20. Con pesos mayores (+15/−10 y −20/+10, la primera version del 21-nov)
  * una sola señal cruzaba el umbral, y la prueba lo atrapo.
  *
+ * Tope por idioma (6-dic-2026, decision del director): con idioma ajeno al sitio
+ * el puntaje no pasa de 69. Ver el comentario junto a la regla.
+ *
  * Funcion pura: se calcula al leer el panel, no al guardar, porque las señales
  * de un dia cambian mientras el dia corre (paginas, interaccion). Cambiar un
  * peso recalcula todo el historico con señales sin tocar la base.
@@ -74,6 +77,18 @@ export function puntuar(s: Senales): Resultado {
 
   if (s.vioFicha) suma(5, 'leyó al menos una noticia')
   if (s.vioBusqueda && !s.vioFicha && !s.vioOtra && !s.interactuo) suma(-20, 'solo abrió la búsqueda, sin interacción')
+
+  // Tope: un idioma de navegador ajeno al sitio nunca llega a «lector». Las señales de
+  // comportamiento (interacción, páginas, ficha) las imita un navegador automatizado; las de
+  // contexto (origen, idioma) cuestan más. El 6-dic-2026 el análisis mostró 425 «lectores» de
+  // China (69 % de los 619 del período): todos de idioma ajeno, entrada directa y exactamente
+  // 70 puntos. El tope los deja en «dudoso» y arrastra a solo 7 más. Es un tope, no una resta:
+  // no toca a quien ya está por debajo. Empieza con «−» para que el panel lo cuente entre los
+  // motivos en contra (lectoresProbables.agregar solo cuenta los que empiezan así).
+  if (s.idioma === 'incoherente' && p >= UMBRAL_LECTOR) {
+    p = UMBRAL_LECTOR - 1
+    motivos.push('−tope: con idioma ajeno al sitio no pasa de «dudoso»')
+  }
 
   const puntaje = Math.max(0, Math.min(100, p))
   return { puntaje, categoria: categoriaDe(puntaje), motivos }
