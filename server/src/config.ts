@@ -120,6 +120,20 @@ export const config = {
   },
   crawl: {
     rssItemLimit: parseInt(process.env.RSS_ITEM_LIMIT || "30", 10),
+    /**
+     * Piso de salud de `crawl_feeds` (6B5, 6-dic-2026): si más de esta
+     * fracción de las fuentes activas terminó su último rastreo sin poder
+     * descargar el feed (`last_crawl_result` «Feed error»), el job termina con
+     * error y sale la alerta. Mide la foto de las activas y no los fallos de la
+     * corrida, porque un feed caído se reintenta en las corridas siguientes y
+     * pesaría de más.
+     *
+     * 0,5 es provisional: la línea base del 6-dic fue 30 de 146 (20,5 %), y el
+     * piso queda a unas 2,4 veces de ella. Esa foto es de antes de apagar 37
+     * fuentes el mismo 6-dic; el umbral definitivo se fija con la medición del
+     * 27-dic (Anexo C.3 del plan consolidado).
+     */
+    maxFeedErrorRatio: parseFloat(process.env.CRAWL_MAX_FEED_ERROR_RATIO || "0.5"),
     /** Reject articles whose RSS pubDate is older than this many days (Google News resurfacing). 0 = no limit. */
     maxArticleAgeDays: parseInt(process.env.MAX_ARTICLE_AGE_DAYS || "60", 10),
     /**

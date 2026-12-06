@@ -7,6 +7,7 @@ import { Semaphore } from '../lib/semaphore.js'
 import { config } from '../config.js'
 import { fechaDelArticulo } from '../lib/fechaDeLaPagina.js'
 import { normalizeUrl } from '../utils/urlNormalization.js'
+import { feedErrorResult } from '../lib/feedFetchError.js'
 
 const log = createLogger('crawler')
 
@@ -60,7 +61,7 @@ export async function crawlFeed(feedId: string): Promise<CrawlResult> {
       errorMessage: rssResult.error,
       newItemCount: 0,
       rssItemCount: 0,
-      crawlResult: `Feed error: ${rssResult.error}`.slice(0, 200),
+      crawlResult: feedErrorResult(rssResult.error),
     })
     result.errors = 1
     result.errorMessage = rssResult.error
@@ -235,7 +236,18 @@ export async function crawlAllDueFeeds(): Promise<CrawlResult[]> {
         completed++
         const errorMessage = `RSS fetch failed: ${err instanceof Error ? err.message : String(err)}`
         log.error({ feed: feed.title, err }, 'failed to crawl feed')
-        await updateCrawlStatus(feed.id, { hadSuccess: false, errorMessage, newItemCount: 1, rssItemCount: 0 }).catch(() => {})
+        // Un feed que revienta es un feed caido, como uno que devuelve 403: deja
+        // «Feed error» en last_crawl_result, que es lo que mide el piso de salud
+        // de crawl_feeds (6B5). Hasta el 6-dic quedaba null y, sin
+        // `feedFetchFailed`, se contaba ademas como un rastreo vacio.
+        await updateCrawlStatus(feed.id, {
+          hadSuccess: false,
+          feedFetchFailed: true,
+          errorMessage,
+          newItemCount: 1,
+          rssItemCount: 0,
+          crawlResult: feedErrorResult(errorMessage),
+        }).catch(() => {})
         return {
           feedId: feed.id,
           feedTitle: feed.title,

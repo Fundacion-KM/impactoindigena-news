@@ -1,6 +1,24 @@
 import prisma from '../lib/prisma.js'
 import type { Feed, FeedRegion, Prisma } from '@prisma/client'
 import { config } from '../config.js'
+import { FEED_ERROR_PREFIX } from '../lib/feedFetchError.js'
+
+/**
+ * Foto de salud de las fuentes activas para el piso de `crawl_feeds` (6B5):
+ * cuántas hay y cuáles terminaron su último rastreo sin poder descargar el
+ * feed. Es la medida del Anexo C.3 del plan del 6-dic-2026 (30 de 146).
+ */
+export async function getFeedFetchHealth(): Promise<{ active: number; failing: string[] }> {
+  const [active, failing] = await Promise.all([
+    prisma.feed.count({ where: { active: true } }),
+    prisma.feed.findMany({
+      where: { active: true, lastCrawlResult: { startsWith: FEED_ERROR_PREFIX } },
+      select: { title: true },
+      orderBy: { title: 'asc' },
+    }),
+  ])
+  return { active, failing: failing.map(f => f.title) }
+}
 
 interface FeedFilters {
   issueId?: string

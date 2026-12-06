@@ -546,6 +546,21 @@ describe('crawlAllDueFeeds', () => {
     expect(results[0].errors).toBe(1)
     expect(results[0].feedTitle).toBe('Bad Feed')
   })
+
+  it('un feed que revienta deja «Feed error» en last_crawl_result y cuenta como caido, no como vacio (6B5)', async () => {
+    // Hasta el 6-dic este camino no pasaba `crawlResult` (quedaba null, invisible
+    // para el piso de salud) ni `feedFetchFailed` (sumaba un rastreo vacio).
+    mockGetDueFeeds.mockResolvedValue([{ id: 'feed-bad', title: 'Bad Feed' }])
+    mockGetFeedById.mockResolvedValue(null)
+
+    await crawlAllDueFeeds()
+
+    expect(mockUpdateCrawlStatus).toHaveBeenCalledWith('feed-bad', expect.objectContaining({
+      hadSuccess: false,
+      feedFetchFailed: true,
+      crawlResult: 'Feed error: RSS fetch failed: Feed not found',
+    }))
+  })
 })
 
 describe('crawlUrl', () => {

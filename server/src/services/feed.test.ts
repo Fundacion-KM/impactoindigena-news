@@ -1,14 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 const mockPrisma = vi.hoisted(() => ({
-  feed: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn() },
+  feed: { findUnique: vi.fn(), update: vi.fn(), findMany: vi.fn(), count: vi.fn() },
   $queryRaw: vi.fn(),
 }))
 const mockConfig = vi.hoisted(() => ({ config: {} as { crawl?: { dueToleranceMinutes?: number } } }))
 vi.mock('../lib/prisma.js', () => ({ default: mockPrisma }))
 vi.mock('../config.js', () => mockConfig)
 
-const { updateCrawlStatus, getDueFeeds, holguraDeVencimiento } = await import('./feed.js')
+const { updateCrawlStatus, getDueFeeds, holguraDeVencimiento, getFeedFetchHealth } = await import('./feed.js')
+
+// 6B5, 6-dic-2026: la foto que usa el piso de salud de `crawl_feeds`. Es la
+// misma medida del Anexo C.3 del plan: activas cuyo ultimo rastreo termino en
+// «Feed error», sobre todas las activas.
+describe('getFeedFetchHealth', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('cuenta las activas y nombra las que terminaron su ultimo rastreo en «Feed error»', async () => {
+    mockPrisma.feed.count.mockResolvedValue(110)
+    mockPrisma.feed.findMany.mockResolvedValue([{ title: 'A' }, { title: 'B' }])
+
+    await expect(getFeedFetchHealth()).resolves.toEqual({ active: 110, failing: ['A', 'B'] })
+    expect(mockPrisma.feed.count).toHaveBeenCalledWith({ where: { active: true } })
+    expect(mockPrisma.feed.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { active: true, lastCrawlResult: { startsWith: 'Feed error' } },
+    }))
+  })
+})
 
 // 20-nov-2026: el job corre a la hora en punto y cada fuente anota
 // last_crawled_at al terminar (0 a 5 min después). Sin holgura, una fuente de
