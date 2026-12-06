@@ -28,6 +28,7 @@ import { createLogger } from '../lib/logger.js'
 import { withRetry } from '../lib/retry.js'
 import { crawlLimiter } from '../lib/crawlLimiter.js'
 import type { ParseFeedResult, RSSItem } from './rssParser.js'
+import { summarizeError } from '../utils/errors.js'
 
 const log = createLogger('conadi-scraper')
 
@@ -130,6 +131,7 @@ export async function scrapeConadi(_url: string): Promise<ParseFeedResult> {
     return { items, notModified: false, cacheHeaders: {} }
   } catch (err: any) {
     log.error({ err: err?.message }, 'CONADI scraper failed')
-    return { items: [], notModified: false, cacheHeaders: {} }
+    // Con `error` el rastreador lo anota como «Feed error», no como cero noticias.
+    return { items: [], notModified: false, cacheHeaders: {}, error: summarizeError(err) }
   }
 }

@@ -18,6 +18,7 @@ import { createLogger } from '../lib/logger.js'
 import { withRetry } from '../lib/retry.js'
 import { crawlLimiter } from '../lib/crawlLimiter.js'
 import type { ParseFeedResult, RSSItem } from './rssParser.js'
+import { summarizeError } from '../utils/errors.js'
 
 const log = createLogger('desconcierto-scraper')
 
@@ -93,8 +94,9 @@ export async function scrapeElDesconcierto(_url: string): Promise<ParseFeedResul
 
     const allItems: RSSItem[] = []
     const seenUrls = new Set<string>()
+    const fallas: { section: string; reason: string }[] = []
 
-    for (const result of results) {
+    results.forEach((result, i) => {
       if (result.status === 'fulfilled') {
         for (const item of result.value) {
           if (!seenUrls.has(item.url)) {
@@ -102,13 +104,24 @@ export async function scrapeElDesconcierto(_url: string): Promise<ParseFeedResul
             allItems.push(item)
           }
         }
+      } else {
+        fallas.push({ section: SECTIONS[i], reason: summarizeError(result.reason) })
       }
+    })
+
+    // Antes `allSettled` se tragaba las secciones caidas: con las tres caidas
+    // devolvia cero noticias sin error, y el rastreador lo anotaba como una
+    // fuente tranquila. Una seccion caida se avisa; las tres, son un error.
+    if (fallas.length === SECTIONS.length) {
+      log.error({ fallas }, 'El Desconcierto: fallaron todas las secciones')
+      return { items: [], notModified: false, cacheHeaders: {}, error: fallas[0].reason }
     }
+    if (fallas.length > 0) log.warn({ fallas }, 'El Desconcierto: fallaron algunas secciones')
 
     log.info({ count: allItems.length }, 'scraped El Desconcierto')
     return { items: allItems, notModified: false, cacheHeaders: {} }
   } catch (err) {
     log.error({ err }, 'El Desconcierto scraper failed')
-    return { items: [], notModified: false, cacheHeaders: {} }
+    return { items: [], notModified: false, cacheHeaders: {}, error: summarizeError(err) }
   }
 }
