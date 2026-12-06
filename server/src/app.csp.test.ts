@@ -36,6 +36,15 @@ const r2Del_SWA = connectSrc(swaCsp).find((o) => o.startsWith('https://') && o.i
 // Reiniciar módulos reimporta todo el grafo de la app: pasa de los 5 s por defecto.
 vi.setConfig({ testTimeout: 30_000 })
 
+// La primera carga del grafo de la app en este proceso (pedir cada módulo
+// transformado y cargar los nativos) se hace acá, al recolectar el archivo, que
+// no corre contra el plazo. Hecha dentro de la primera prueba costaba 5-8 s en una
+// corrida normal y, con los archivos en paralelo compitiendo al arrancar la suite,
+// llegó a comerse los 30 s (6-dic-2026); la reimportación siguiente tarda menos de
+// 1 s. Las pruebas igual reimportan la app tras `vi.resetModules()`: eso es lo que
+// prueban, con la variable de entorno puesta o quitada.
+await import('./app.js')
+
 describe('CSP del servidor: R2 en connect-src', () => {
   it('el Static Web App declara un origen de R2 (precondición del test)', () => {
     expect(r2Del_SWA).toBeTruthy()
