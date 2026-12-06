@@ -254,14 +254,17 @@ async function runBatchClassification<T extends { articleId: string; issueSlug: 
 
   const results: { storyId: string; item: T }[] = []
   let errors = 0
-  for (const result of settled) {
+  settled.forEach((result, batchIdx) => {
     if (result.status === 'fulfilled') {
       results.push(...result.value)
     } else {
       errors++
-      onProgress?.({ type: 'failed', count: 1, error: result.reason instanceof Error ? result.reason.message : 'Batch failed' })
+      // Un lote caido no completo ninguna de sus historias (el aviso de
+      // completadas va despues de escribir): fallan todas, no una. Con
+      // `count: 1` la tarea del panel dejaba el resto del lote sin contar.
+      onProgress?.({ type: 'failed', count: idBatches[batchIdx].length, error: result.reason instanceof Error ? result.reason.message : 'Batch failed' })
     }
-  }
+  })
   if (errors > 0) log.warn({ errorCount: errors }, 'some batches failed')
 
   return results

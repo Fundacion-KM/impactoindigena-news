@@ -283,6 +283,19 @@ describe('preAssessStories — lote que la API rechaza con 400', () => {
     expect(logSpy.error).toHaveBeenCalledWith(expect.objectContaining({ storyIds: ids }), 'batch failed')
   })
 
+  it('un lote caido cuenta como fallidas todas sus historias, no una (6A6, 6-dic-2026)', async () => {
+    // Las tareas masivas del panel (`bulkReclassify`, `bulkTagEmotions`,
+    // `bulkPreAssess`) suman estos avisos. Con `count: 1` un lote de 10 caido
+    // dejaba «1 fallida» y 9 historias sin contar en ningun lado.
+    modeloQueFallaCon(() => Object.assign(new Error('401 Unauthorized'), { status: 401 }))
+    const onProgress = vi.fn()
+
+    await preAssessStories(ids, onProgress)
+
+    expect(sum(onProgress, 'completed')).toBe(0)
+    expect(sum(onProgress, 'failed')).toBe(ids.length)
+  })
+
   it('un 400 en un lote de una sola historia no se vuelve a intentar', async () => {
     const llm = modeloQueFallaCon(badRequest)
 
