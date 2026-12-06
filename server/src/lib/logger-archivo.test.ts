@@ -169,4 +169,54 @@ describe('un archivo de registro que no se puede abrir no tumba el servidor (A4)
     const escrito = carpetas.filter((c) => existsSync(c)).map((c) => readFileSync(c, 'utf8')).join('')
     expect(escrito).toContain('despues de reconectar')
   }, 50_000)
+
+  // Candado del 6-dic-2026. La primera prueba de este bloque caía cerca de 1 de
+  // cada 30 veces con `RangeError ... offset ... Received -2` en
+  // `thread-stream/index.js`, y el hijo moría con código 1: justo la caída que
+  // este bloque vigila. En thread-stream 4.0.0, cuando el destino falla, el hilo
+  // del archivo guarda -2 en la memoria compartida y DESPUÉS avisa con un mensaje.
+  // Si una línea dejó programado su `nextFlush` y ese flush corre en el hueco, el
+  // hilo principal escribe en la posición -2 y la excepción no la ataja nadie. Al
+  // arrancar el servidor, cuando pino-roll intenta abrir el archivo, se escriben
+  // muchas líneas seguidas. Lo arregló thread-stream 4.2.1 (pinojs/thread-stream#253).
+  //
+  // Aquí el orden se fuerza en vez de esperar la suerte: se escribe una línea, el
+  // hilo principal se bloquea hasta que el destino ya falló y recién entonces
+  // corre el flush pendiente. Con 4.0.0 cae siempre; con 4.2.1, nunca.
+  it('si el hilo del archivo falla con una línea pendiente, el proceso no se cae (carrera de thread-stream)', () => {
+    const destino = path.join(dir, 'destino-que-falla.mjs')
+    writeFileSync(destino, `
+      import { Writable } from 'node:stream'
+      export default function ({ senal }) {
+        const s = new Writable({ write (_c, _e, cb) { cb() } })
+        setTimeout(() => {
+          s.emit('error', new Error('no se pudo abrir el archivo (simulado)'))
+          const a = new Int32Array(senal)
+          Atomics.store(a, 0, 1)
+          Atomics.notify(a, 0)
+        }, 100)
+        return s
+      }
+    `)
+    const principal = path.join(dir, 'principal.cjs')
+    const servidor = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+    writeFileSync(principal, `
+      const pino = require('node:module').createRequire(${JSON.stringify(path.join(servidor, 'package.json'))})('pino')
+      const senal = new SharedArrayBuffer(4)
+      const t = pino.transport({ target: ${JSON.stringify(destino)}, options: { senal } })
+      t.on('error', (err) => console.log('error manejado: ' + err.message))
+      const log = pino(t)
+      log.info('linea pendiente')
+      console.log('espera: ' + Atomics.wait(new Int32Array(senal), 0, 0, 20_000))
+      setTimeout(() => { console.log('sigue vivo'); process.exit(0) }, 300)
+    `)
+
+    const r = spawnSync(process.execPath, [principal], { encoding: 'utf8', timeout: 40_000 })
+
+    // Si el destino no alcanzó a fallar durante la espera, la carrera no se forzó y la prueba no probaría nada.
+    expect(r.stdout, r.stderr).toContain('espera: ok')
+    expect(r.status, r.stderr).toBe(0)
+    expect(r.stdout).toContain('error manejado: no se pudo abrir el archivo (simulado)')
+    expect(r.stdout).toContain('sigue vivo')
+  }, 50_000)
 })
